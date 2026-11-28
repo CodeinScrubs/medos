@@ -33,6 +33,32 @@ wrong, never rewrite them to look better.
 
 ---
 
+## 2026-11-29 — Review Preview .51 and integrate the applicable fixes
+
+**Agent:** GPT-6 via Codex.
+**Commits:** Version 0.11.73/code 89, with no new schema migration.
+
+**Changed**
+- Reject authenticated archives with tables or columns the installed schema
+  cannot preserve, before placing media. The encrypted container stays compatible.
+- Use real Jalali months in date shortcuts and fix abbreviated years across
+  century boundaries. The timeline separates consult phases and shows only the
+  date on date-only admission cards.
+- [Preview review and 0.11.73 acceptance](preview-review-0.11.51.md) maps the
+  proposal to current code, explains the divergent migrations and records the APK.
+
+**Verified**
+- `npm run check`: 2,985 app tests in 198 suites and five workflow tests.
+- Read the source patch and the guide. The patch dry-runs against .50 and
+  fails against .72. Both targeted time-zone runs passed.
+- The isolated Android 16 QA build rejected a divergent synthetic archive
+  with intact records and media, then restored an older canonical one. Native
+  timeline labels and the signed owner APK were checked.
+
+**Not verified**
+- Preview binary, Preview-specific test logs, or physical A52s operation. Audio
+  clip editing and provider-verified background backup remain open design work.
+
 ## 2026-11-28 — Track result receipt, review, decision and closure
 
 **Agent:** GPT-6 via Codex.

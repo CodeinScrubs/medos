@@ -33,6 +33,11 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
+0.11.73/code 89 checks authenticated archive schema before replacing media or
+rows, corrects Jalali month shortcuts and shows consult requests and responses
+as separate events. Date-only admissions display their recorded day in the
+timeline. See [the independent Preview review](preview-review-0.11.51.md).
+
 0.11.72/code 88 adds explicit result follow-through to the existing follow-up
 card and discharge preview. Receipt, review and a recorded decision leave the
 follow-up open. Closure is a separate action. Migration 0033 adds one nullable

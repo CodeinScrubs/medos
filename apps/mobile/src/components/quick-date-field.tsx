@@ -3,13 +3,16 @@ import { View } from 'react-native';
 
 import { ChipSelect, Column, Field, Input, Row, Text } from '@/components/ui';
 import { dateInputText, validateDateInput, validDateAndClock, type DateTimeInput } from '@/lib/date-input';
-import { formatJalaliWithWeekday, formatRelative, fromIsoDate, toIsoDate } from '@/lib/jalali';
+import { addJalaliMonths, formatJalaliWithWeekday, formatRelative, fromIsoDate, toIsoDate } from '@/lib/jalali';
 import { addDays, formatClock, parseClock, sameDay, withClock } from '@/lib/time';
 
 import { JalaliDateField, type RawDateTextProps } from './jalali-date-field';
 import { useNow } from './use-now';
 
-type Preset = { key: string; label: string; days: number };
+type Preset = { key: string; label: string } & ({ days: number } | { months: number });
+
+const presetDate = (date: Date, preset: Preset) =>
+  'months' in preset ? addJalaliMonths(date, preset.months) : addDays(date, preset.days);
 
 const FUTURE_PRESETS: Preset[] = [
   { key: 'd0', label: 'امروز', days: 0 },
@@ -17,8 +20,8 @@ const FUTURE_PRESETS: Preset[] = [
   { key: 'd3', label: '۳ روز', days: 3 },
   { key: 'w1', label: '۱ هفته', days: 7 },
   { key: 'w2', label: '۲ هفته', days: 14 },
-  { key: 'm1', label: '۱ ماه', days: 30 },
-  { key: 'm3', label: '۳ ماه', days: 90 },
+  { key: 'm1', label: '۱ ماه', months: 1 },
+  { key: 'm3', label: '۳ ماه', months: 3 },
 ];
 
 const PAST_PRESETS: Preset[] = [
@@ -67,7 +70,7 @@ export function QuickDateField({
   const now = useNow();
   const today = new Date(now);
 
-  const matched = presets.find((p) => sameDay(addDays(today, p.days), value));
+  const matched = presets.find((preset) => sameDay(presetDate(today, preset), value));
   const [localCustomOpen, setCustomOpen] = useState(!matched);
   const rawDay = rawInput
     ? validateDateInput(rawInput.dateText, {
@@ -133,8 +136,9 @@ export function QuickDateField({
             else setCustomOpen(true);
             return;
           }
-          const preset = presets.find((p) => p.key === key)!;
-          const next = withClock(addDays(today, preset.days), value);
+          const preset = presets.find((p) => p.key === key);
+          if (!preset) return;
+          const next = withClock(presetDate(today, preset), value);
           if (onRawInputChange) onRawInputChange({ customOpen: false, dateText: dateInputText(next) });
           else setCustomOpen(false);
           setDayValid(true);

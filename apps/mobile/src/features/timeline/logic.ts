@@ -11,6 +11,7 @@ export type TimelineRow = {
   sourceId: string;
   kind: TimelineKind;
   at: Date | null;
+  timeKnown: boolean;
   title: string | null;
   summary: string | null;
   noteType: NoteType | null;

@@ -24,7 +24,8 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
   const notes = useLive(timelineNotesQuery(patientId, enabled('note'), cursor), deps);
   const labs = useLive(timelineLabsQuery(patientId, enabled('lab'), cursor), deps);
   const imaging = useLive(timelineImagingQuery(patientId, enabled('imaging'), cursor), deps);
-  const consults = useLive(timelineConsultsQuery(patientId, enabled('consult'), cursor), deps);
+  const requests = useLive(timelineConsultsQuery(patientId, 'request', enabled('consult'), cursor), deps);
+  const responses = useLive(timelineConsultsQuery(patientId, 'response', enabled('consult'), cursor), deps);
   const admissions = useLive(timelineEncountersQuery(patientId, 'in', enabled('encounter'), cursor), deps);
   const discharges = useLive(timelineEncountersQuery(patientId, 'out', enabled('encounter'), cursor), deps);
   const page = useMemo(
@@ -33,11 +34,12 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
         ...(notes.data ?? []),
         ...(labs.data ?? []),
         ...(imaging.data ?? []),
-        ...(consults.data ?? []),
+        ...(requests.data ?? []),
+        ...(responses.data ?? []),
         ...(admissions.data ?? []),
         ...(discharges.data ?? []),
       ]),
-    [notes.data, labs.data, imaging.data, consults.data, admissions.data, discharges.data],
+    [notes.data, labs.data, imaging.data, requests.data, responses.data, admissions.data, discharges.data],
   );
   const labIds = page.items.filter((item) => item.kind === 'lab').map((item) => item.sourceId);
   const values = useLive(timelineLabPreviewQuery(patientId, labIds), [patientId, JSON.stringify(labIds)]);
@@ -70,7 +72,8 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
     { label: 'آزمایش‌ها', active: enabled('lab'), query: labs },
     { label: 'نتیجه‌ی آزمایش‌ها', active: enabled('lab') && labIds.length > 0, query: values },
     { label: 'تصویربرداری', active: enabled('imaging'), query: imaging },
-    { label: 'کانسالت‌ها', active: enabled('consult'), query: consults },
+    { label: 'درخواست کانسالت', active: enabled('consult'), query: requests },
+    { label: 'پاسخ کانسالت', active: enabled('consult'), query: responses },
     { label: 'پذیرش‌ها', active: enabled('encounter'), query: admissions },
     { label: 'ترخیص‌ها', active: enabled('encounter'), query: discharges },
   ].filter((source) => source.active);

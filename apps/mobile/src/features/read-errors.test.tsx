@@ -624,13 +624,15 @@ describe('timeline partial reads', () => {
     await render(<TimelineTab patientId={patientId} />);
     expect(tree.root.findAllByType(EmptyState)).toHaveLength(0);
     expect(notices()[0]!.props.what).toContain('آزمایش‌ها');
-    expect(notices()[0]!.props.what).toContain('کانسالت‌ها');
+    expect(notices()[0]!.props.what).toContain('درخواست کانسالت');
+    expect(notices()[0]!.props.what).toContain('پاسخ کانسالت');
     expect(text()).not.toContain('در حال خواندن');
     await retryAll();
     await refresh(<TimelineTab patientId={patientId} />);
     // No panels were read, so the bounded value preview is inactive. Retry only
     // the failed sources; do not read every lab value as a separate fallback.
-    expect(mockRetried).toEqual([tableOf(patientLabPanelsQuery(patientId)), tableOf(patientConsultsQuery(patientId))]);
+    const consultTable = tableOf(patientConsultsQuery(patientId));
+    expect(mockRetried).toEqual([tableOf(patientLabPanelsQuery(patientId)), consultTable, consultTable]);
     expect(tree.root.findByType(EmptyState).props.title).toBe('هنوز چیزی ثبت نشده');
   });
 

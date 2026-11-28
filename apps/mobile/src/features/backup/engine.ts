@@ -44,7 +44,7 @@ import {
   readArchiveStart,
   readEntryHeader,
 } from './format';
-import { importTables } from './import';
+import { importTables, validateRestoreSchema } from './import';
 import { hasBackupKey, loadBackupKey, storeBackupKey } from './keys';
 import { isBackupDue, type BackupDelivery } from './logic';
 import { parseManifest, type BackupManifest } from './manifest';
@@ -648,21 +648,22 @@ export type RestoreResult = {
 };
 
 /** Attach the restored snapshot and copy it into the live database. */
+function withAttachedBackup<T>(snapshot: File, connection: SqlConnection, read: () => T): T {
+  connection.execSync(`ATTACH DATABASE '${sqlPath(snapshot.uri)}' AS restore_src`);
+  try {
+    return read();
+  } finally {
+    // Cleanup cannot turn a committed import into an apparent failed restore.
+    tidyUp('DETACH DATABASE restore_src', connection);
+  }
+}
+
 function importDatabase(snapshot: File, connection: SqlConnection): { tables: number; rows: number } {
   // Foreign keys are enforced per statement; while tables are emptied and
   // refilled one by one they are briefly inconsistent, so enforcement pauses.
   connection.execSync('PRAGMA foreign_keys = OFF');
   try {
-    connection.execSync(`ATTACH DATABASE '${sqlPath(snapshot.uri)}' AS restore_src`);
-    try {
-      return importTables(connection);
-    } finally {
-      // Detaching and re-enabling foreign keys happen after the import has
-      // either committed or rolled back. Letting them throw here would report
-      // a committed restore as a failed one, and the caller would undo the
-      // media of a dataset that is already live.
-      tidyUp('DETACH DATABASE restore_src', connection);
-    }
+    return withAttachedBackup(snapshot, connection, () => importTables(connection));
   } finally {
     tidyUp('PRAGMA foreign_keys = ON', connection);
   }
@@ -780,6 +781,7 @@ export async function restoreBackup({
     }
     await reader.finish();
     if (!dbFile) throw new Error('دیتابیس داخل این بکاپ نبود.');
+    withAttachedBackup(dbFile, trusted.sqlite, () => validateRestoreSchema(trusted.sqlite));
 
     // 2. Keep a way back.
     snapshotDatabase('pre-restore', 3, Date.now(), trusted.sqlite);
