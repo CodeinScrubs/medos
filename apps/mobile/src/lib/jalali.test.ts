@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  addJalaliMonths,
   ageInYears,
   daysBetween,
   daysUntilJalaliOccurrence,
@@ -63,6 +64,16 @@ describe('ISO dates', () => {
     expect(fromIsoDate('2024-1-5')).toBeNull();
     expect(fromIsoDate('')).toBeNull();
   });
+
+  it('round-trips a four-digit Gregorian year below 100 without a century offset', () => {
+    expect(toIsoDate(fromIsoDate('0042-06-11')!)).toBe('0042-06-11');
+  });
+});
+
+it('uses actual Jalali month lengths, clamping Esfand and crossing Nowruz', () => {
+  expect(addJalaliMonths(fromJalali(1403, 11, 30), 1)).toEqual(fromJalali(1403, 12, 30));
+  expect(addJalaliMonths(fromJalali(1404, 11, 30), 1)).toEqual(fromJalali(1404, 12, 29));
+  expect(addJalaliMonths(fromJalali(1404, 10, 30), 3)).toEqual(fromJalali(1405, 1, 30));
 });
 
 describe('parseJalaliInput', () => {
@@ -85,6 +96,11 @@ describe('parseJalaliInput', () => {
   it('accepts Esfand 30 only in a leap year', () => {
     expect(parseJalaliInput('1403/12/30', now)).toEqual(fromJalali(1403, 12, 30));
     expect(parseJalaliInput('1404/12/30', now)).toBeNull();
+  });
+
+  it('handles the century boundary only on abbreviated years', () => {
+    expect(parseJalaliInput('۰۰/۰۱/۰۱', fromJalali(1399, 12, 29))).toEqual(fromJalali(1400, 1, 1));
+    expect(parseJalaliInput('0042/01/01', now)).toBeNull();
   });
 
   it('rejects anything that is not exactly a day, month and year', () => {

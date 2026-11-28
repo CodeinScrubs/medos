@@ -63,6 +63,15 @@ export function jalaliMonthLength(jy: number, jm: number): number {
   return jalaaliMonthLength(jy, jm);
 }
 
+/** Move within the Jalali calendar, preserving the day when the destination month has it. */
+export function addJalaliMonths(date: Date, months: number): Date {
+  const { jy, jm, jd } = toJalali(date);
+  const offset = jy * 12 + jm - 1 + months;
+  const year = Math.floor(offset / 12);
+  const month = offset - year * 12 + 1;
+  return fromJalali(year, month, Math.min(jd, jalaliMonthLength(year, month)));
+}
+
 /** Saturday = 0 … Friday = 6. */
 export function weekdayIndex(date: Date): number {
   return (date.getDay() + 1) % 7;
@@ -73,7 +82,7 @@ export function weekdayIndex(date: Date): number {
 /* -------------------------------------------------------------------------- */
 
 export function toIsoDate(date: Date): string {
-  const y = date.getFullYear();
+  const y = String(date.getFullYear()).padStart(4, '0');
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
@@ -85,7 +94,8 @@ export function fromIsoDate(iso: string | null | undefined): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(y, mo - 1, d);
+  const date = new Date(2000, 0, 1);
+  date.setFullYear(y, mo - 1, d);
   return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d ? date : null;
 }
 
@@ -104,14 +114,14 @@ export function parseJalaliInput(input: string | null | undefined, now: Date = n
   let jy = Number(parts[1]);
   const jm = Number(parts[3]);
   const jd = Number(parts[4]);
-  if (jy < 100) {
+  if (parts[1]!.length <= 2) {
     let current: number;
     try {
       current = toJalali(now).jy;
     } catch {
       return null;
     }
-    jy += Math.floor(current / 100) * 100;
+    jy += Math.floor((current + 1) / 100) * 100;
     if (jy > current + 1) jy -= 100;
   }
   if (jy < 1000 || !isValidJalali(jy, jm, jd)) return null;

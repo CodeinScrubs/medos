@@ -27,14 +27,14 @@ function fields(
   at: SQL,
   title: SQL,
   summary: SQL,
-  suffix = '',
-  type: SQL = sql`NULL`,
+  { suffix = '', type = sql`NULL`, timeKnown = sql`1` }: { suffix?: string; type?: SQL; timeKnown?: SQL } = {},
 ) {
   return {
     id: keyOf(kind, id, suffix),
     sourceId: sql<string>`${id}`,
     kind: sql<TimelineKind>`${kind}`,
     at: sql<Date | null>`${at}`.mapWith(timestamp),
+    timeKnown: sql<number>`${timeKnown}`.mapWith((value: number) => value === 1),
     title: short(title, 128),
     summary: short(summary, 320),
     noteType: sql<NoteType | null>`${type}`,
@@ -66,8 +66,7 @@ export function timelineNotesQuery(patientId: string, enabled = true, cursor?: T
         at,
         sql`${notes.title}`,
         sql`coalesce(nullif(${notes.body}, ''), ${joined(notes.subjective, notes.objective, notes.assessment, notes.plan)})`,
-        '',
-        sql`${notes.type}`,
+        { type: sql`${notes.type}` },
       ),
     )
     .from(notes)
@@ -139,17 +138,30 @@ export function timelineImagingQuery(patientId: string, enabled = true, cursor?:
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
-export function timelineConsultsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
-  const at = sql`coalesce(${consultations.respondedAt}, ${consultations.requestedAt}, ${consultations.createdAt})`,
-    key = keyOf('consult', consultations.id);
+export function timelineConsultsQuery(
+  patientId: string,
+  part: 'request' | 'response',
+  enabled = true,
+  cursor?: TimelineCursor,
+) {
+  const response = part === 'response';
+  const at = response
+    ? sql`${consultations.respondedAt}`
+    : sql`coalesce(${consultations.requestedAt}, ${consultations.createdAt})`;
+  const title = response
+    ? sql`'پاسخ کانسالت'`
+    : sql`case when ${consultations.requestedAt} is null then 'ثبت کانسالت' else 'درخواست کانسالت' end`;
+  const suffix = `:${part}`;
+  const key = keyOf('consult', consultations.id, suffix);
   return db
     .select(
       fields(
         'consult',
         consultations.id,
         at,
-        sql`'کانسالت ' || coalesce(${consultations.specialty}, '')`,
-        sql`coalesce(${consultations.response}, ${consultations.reason})`,
+        sql`${title} || case when coalesce(${consultations.specialty}, '') = '' then '' else ' — ' || ${consultations.specialty} end`,
+        response ? sql`${consultations.response}` : sql`${consultations.reason}`,
+        { suffix },
       ),
     )
     .from(consultations)
@@ -160,6 +172,7 @@ export function timelineConsultsQuery(patientId: string, enabled = true, cursor?
         eq(consultations.patientId, patientId),
         isNull(consultations.deletedAt),
         isNull(patients.deletedAt),
+        response ? isNotNull(consultations.respondedAt) : undefined,
         before(at, key, cursor),
       ),
     )
@@ -183,7 +196,7 @@ export function timelineEncountersQuery(
         at,
         sql`${part === 'in' ? 'پذیرش' : 'ترخیص'}`,
         part === 'in' ? joined(encounters.ward, encounters.chiefComplaint) : sql`${encounters.outcomeNotes}`,
-        `:${part}`,
+        { suffix: `:${part}`, timeKnown: part === 'in' ? sql`${encounters.admittedAtHasTime}` : sql`1` },
       ),
     )
     .from(encounters)

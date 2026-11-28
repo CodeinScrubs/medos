@@ -360,6 +360,25 @@ describe('backup orchestration (real archive/authentication and migrated SQLite;
     }
   });
 
+  it('refuses an authenticated preview schema before placing any of its media', async () => {
+    t.conn.execSync('ALTER TABLE attachments ADD COLUMN voice_edit text');
+    const alternate = await createBackup({ includeMedia: true, trigger: 'manual', copyToFolder: false });
+    t.conn.execSync('ALTER TABLE attachments DROP COLUMN voice_edit');
+    t.db.update(patients).set({ firstName: 'After preview' }).run();
+    const currentMedia = new Uint8Array([0, 4, 7]);
+    memoryFiles.set(mediaUri, currentMedia);
+    const move = jest.spyOn(File.prototype, 'moveSync');
+    const generation = datasetGeneration();
+    await expect(restoreBackup({ fileUri: alternate.file.uri, passphrase: 'synthetic test input' })).rejects.toThrow(
+      'ساختار این بکاپ با نسخهٔ نصب‌شده سازگار نیست',
+    );
+    expect(move).not.toHaveBeenCalled();
+    expect(name()).toBe('After preview');
+    expect(memoryFiles.get(mediaUri)).toEqual(currentMedia);
+    expect(await readSetting(restoreInFlight)).toBeNull();
+    expect(datasetGeneration()).toBe(generation);
+  });
+
   it('reserves restore before its first await so another restore or backup cannot enter', async () => {
     const results = await Promise.allSettled([
       restore(),

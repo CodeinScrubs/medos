@@ -2322,8 +2322,11 @@ IME/Back/process-death acceptance; that belongs in the exact APK validation reco
 The timeline is a projection, never a second clinical events table. Each source
 reads at most41 candidates after kind/cursor filtering and sorts by clinical
 event time then binary event id. Admission and discharge are separate sources;
-limiting admission history cannot select the latest discharge reliably. Consults
-use response/request/creation time. Unknown imaging dates remain unknown.
+limiting admission history cannot select the latest discharge reliably. Consult
+requests and responses have separate event IDs and point to the same original
+record. A consult with no request timestamp is labelled as a registration. A
+date-only admission retains its sorting time and renders without a visible clock.
+Unknown imaging dates remain unknown.
 The global merge shows40 events, with an explicit older/newer boundary. A newer
 insert does not shift an older page as it would with OFFSET. Returning to newer
 pages reads current data; this is not a frozen whole-history snapshot across edits.

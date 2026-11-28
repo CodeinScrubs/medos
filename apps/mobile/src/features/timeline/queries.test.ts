@@ -31,7 +31,8 @@ const all = (cursor?: ReturnType<typeof timelineCursor>) =>
     ...timelineNotesQuery(patientId, true, cursor).all(),
     ...timelineLabsQuery(patientId, true, cursor).all(),
     ...timelineImagingQuery(patientId, true, cursor).all(),
-    ...timelineConsultsQuery(patientId, true, cursor).all(),
+    ...timelineConsultsQuery(patientId, 'request', true, cursor).all(),
+    ...timelineConsultsQuery(patientId, 'response', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'in', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'out', true, cursor).all(),
   ]);
@@ -83,7 +84,15 @@ describe('bounded clinical timeline', () => {
         .run();
       t.db
         .insert(consultations)
-        .values({ id, patientId, reason: 'Question', requestedAt: at, ...stamps(at) })
+        .values({
+          id,
+          patientId,
+          reason: 'Question',
+          requestedAt: at,
+          respondedAt: at,
+          status: 'answered',
+          ...stamps(at),
+        })
         .run();
       t.db
         .insert(encounters)
@@ -98,16 +107,19 @@ describe('bounded clinical timeline', () => {
       if (!page.hasMore) break;
       page = all(timelineCursor(page.items.at(-1)!));
     }
-    const expected = ['note', 'lab', 'imaging', 'consult'].flatMap((kind) =>
+    const expected = ['note', 'lab', 'imaging'].flatMap((kind) =>
       Array.from({ length: 60 }, (_, i) => `${kind}:tie${String(i).padStart(3, '0')}`),
     );
     expected.push(
+      ...Array.from({ length: 60 }, (_, i) =>
+        ['request', 'response'].map((part) => `consult:tie${String(i).padStart(3, '0')}:${part}`),
+      ).flat(),
       ...Array.from({ length: 60 }, (_, i) =>
         ['in', 'out'].map((part) => `encounter:tie${String(i).padStart(3, '0')}:${part}`),
       ).flat(),
     );
     expect(found).toEqual(expected.sort());
-    expect(new Set(found).size).toBe(360);
+    expect(new Set(found).size).toBe(420);
   });
   it('keeps a recent discharge from an old admission and sorts consults by response time', () => {
     for (let i = 0; i < 90; i++) {
@@ -151,8 +163,22 @@ describe('bounded clinical timeline', () => {
       all()
         .items.slice(0, 2)
         .map((item) => item.id),
-    ).toEqual(['consult:late-answer', 'encounter:long-episode:out']);
+    ).toEqual(['consult:late-answer:response', 'encounter:long-episode:out']);
+    expect(timelineConsultsQuery(patientId, 'request').all()).toEqual([
+      expect.objectContaining({ at: old, sourceId: 'late-answer', title: 'درخواست کانسالت', summary: 'Question' }),
+    ]);
     expect(timelineEncountersQuery(patientId, 'in').all()).toHaveLength(TIMELINE_PAGE_SIZE + 1);
+  });
+
+  it('distinguishes an unsent consult from a request and only reports an explicitly timed response', () => {
+    t.db
+      .insert(consultations)
+      .values({ id: 'draft-consult', patientId, reason: 'Draft question', ...stamps(at) })
+      .run();
+    expect(timelineConsultsQuery(patientId, 'request').all()).toEqual([
+      expect.objectContaining({ title: 'ثبت کانسالت', at, sourceId: 'draft-consult' }),
+    ]);
+    expect(timelineConsultsQuery(patientId, 'response').all()).toEqual([]);
   });
   it('uses keyset bounds when a newer event is inserted after the first page', () => {
     for (let i = 0; i < 85; i++) note(`note${String(i).padStart(3, '0')}`, new Date(at.getTime() - i * 1000));

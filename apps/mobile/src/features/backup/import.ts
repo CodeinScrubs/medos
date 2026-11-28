@@ -63,6 +63,43 @@ const ORIGINAL_CORE: Readonly<Record<string, readonly string[]>> = {
   settings: ['key', 'value'],
 };
 
+function sharedSchema(conn: SqlConnection, schema: string): Map<string, string[]> {
+  const db = quoteIdent(schema);
+  const tables = conn.getAllSync<{ name: string }>(
+    `SELECT name FROM ${db}.sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*'`,
+  );
+  return new Map(
+    tables
+      .filter(({ name }) => !DEVICE_LOCAL_TABLES.has(name))
+      .map(({ name }) => [
+        name,
+        conn.getAllSync<{ name: string }>(`PRAGMA ${db}.table_info(${quoteIdent(name)})`).map((column) => column.name),
+      ]),
+  );
+}
+
+function restoreSchema(conn: SqlConnection, source: string) {
+  const live = sharedSchema(conn, 'main');
+  const incoming = sharedSchema(conn, source);
+  for (const [table, required] of Object.entries(ORIGINAL_CORE)) {
+    if (required.some((column) => !incoming.get(table)?.includes(column)))
+      throw new Error('دیتابیس این بکاپ ساختار اولیهٔ MedOS را ندارد؛ اطلاعات فعلی جایگزین نشد.');
+  }
+  // A preview built from an older branch can have fewer migrations but more
+  // data fields. Only a subset of the live schema can be restored without loss.
+  for (const [table, columns] of incoming) {
+    const target = live.get(table);
+    if (!target || columns.some((column) => !target.includes(column)))
+      throw new Error('ساختار این بکاپ با نسخهٔ نصب‌شده سازگار نیست؛ اطلاعات فعلی جایگزین نشد.');
+  }
+  return { live, incoming };
+}
+
+/** Inspect the authenticated snapshot before taking a live snapshot or moving media. */
+export function validateRestoreSchema(conn: SqlConnection): void {
+  restoreSchema(conn, 'restore_src');
+}
+
 /**
  * Replace every clinical table in `main` with the contents of the same table
  * in the attached `source` schema, in one transaction.
@@ -84,33 +121,13 @@ const ORIGINAL_CORE: Readonly<Record<string, readonly string[]>> = {
  */
 export function importTables(conn: SqlConnection, source = 'restore_src'): { tables: number; rows: number } {
   const src = quoteIdent(source);
-  const liveTables = conn
-    .getAllSync<{ name: string }>(
-      "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-    )
-    .map((r) => r.name)
-    .filter((name) => !DEVICE_LOCAL_TABLES.has(name));
-
-  const sourceTables = new Set(
-    conn.getAllSync<{ name: string }>(`SELECT name FROM ${src}.sqlite_master WHERE type = 'table'`).map((r) => r.name),
-  );
-
-  for (const [table, required] of Object.entries(ORIGINAL_CORE)) {
-    const columns = new Set(
-      sourceTables.has(table)
-        ? conn.getAllSync<{ name: string }>(`PRAGMA ${src}.table_info(${quoteIdent(table)})`).map((c) => c.name)
-        : [],
-    );
-    if (required.some((column) => !columns.has(column))) {
-      throw new Error('دیتابیس این بکاپ ساختار اولیهٔ MedOS را ندارد؛ اطلاعات فعلی جایگزین نشد.');
-    }
-  }
+  const { live, incoming } = restoreSchema(conn, source);
 
   let tables = 0;
   let rows = 0;
 
   conn.withTransactionSync(() => {
-    for (const table of liveTables) {
+    for (const table of live.keys()) {
       const t = quoteIdent(table);
       const localRows = DEVICE_LOCAL_ROWS[table];
       const onlyShared = localRows ? ` WHERE NOT (${localRows})` : '';
@@ -121,16 +138,7 @@ export function importTables(conn: SqlConnection, source = 'restore_src'): { tab
       const merge = MERGED_TABLES.has(table);
 
       if (!merge) conn.execSync(`DELETE FROM main.${t}${onlyShared}`);
-      if (!sourceTables.has(table)) continue;
-
-      const liveCols = conn.getAllSync<{ name: string }>(`PRAGMA main.table_info(${t})`).map((c) => c.name);
-      const sourceCols = new Set(
-        conn.getAllSync<{ name: string }>(`PRAGMA ${src}.table_info(${t})`).map((c) => c.name),
-      );
-      const cols = liveCols
-        .filter((c) => sourceCols.has(c))
-        .map(quoteIdent)
-        .join(', ');
+      const cols = incoming.get(table)?.map(quoteIdent).join(', ');
       if (!cols) continue;
 
       conn.execSync(

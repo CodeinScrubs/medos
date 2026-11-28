@@ -11,7 +11,7 @@ import { alertError } from '@/components/feedback';
 import { Button, Card, ChipSelect, Column, EmptyState, Row, Text } from '@/components/ui';
 import { ClinicalHistoryPanel } from '@/features/patients/clinical-history-panel';
 import { withDatasetWrite } from '@/lib/dataset-write';
-import { formatJalaliDateTime } from '@/lib/jalali';
+import { formatJalaliDateTime, formatJalaliLong } from '@/lib/jalali';
 import { toPersianDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
@@ -190,42 +190,45 @@ function TimelinePage({
           در حال خواندن…
         </Text>
       ) : null}
-      {items.map((item) => (
-        <Pressable
-          key={item.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${item.title ?? KIND_LABEL[item.kind]}، ${formatJalaliDateTime(item.at)}`}
-          disabled={stale}
-          onPress={() => onOpen(item)}
-        >
-          <Card>
-            <Row gap="sm" align="flex-start">
-              <Ionicons name={ICON[item.kind]} size={18} color={colors.primary} style={styles.icon} />
-              <Column gap="xxs" style={styles.grow}>
-                <Row justify="space-between" gap="sm">
-                  <Text variant="bodyStrong" numberOfLines={1} style={styles.grow}>
-                    {item.title}
-                  </Text>
+      {items.map((item) => {
+        const when = item.timeKnown ? formatJalaliDateTime(item.at) : formatJalaliLong(item.at);
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.title ?? KIND_LABEL[item.kind]}، ${when}`}
+            disabled={stale}
+            onPress={() => onOpen(item)}
+          >
+            <Card>
+              <Row gap="sm" align="flex-start">
+                <Ionicons name={ICON[item.kind]} size={18} color={colors.primary} style={styles.icon} />
+                <Column gap="xxs" style={styles.grow}>
+                  <Row justify="space-between" gap="sm">
+                    <Text variant="bodyStrong" numberOfLines={1} style={styles.grow}>
+                      {item.title}
+                    </Text>
+                    <Text variant="tiny" color="textFaint">
+                      {when}
+                    </Text>
+                  </Row>
+                  {item.summary ? (
+                    <Text variant="caption" color="textMuted" numberOfLines={2}>
+                      {item.summary}
+                    </Text>
+                  ) : null}
                   <Text variant="tiny" color="textFaint">
-                    {formatJalaliDateTime(item.at)}
+                    {KIND_LABEL[item.kind]}
+                    {item.results && item.results.total > item.results.shown
+                      ? ` · ${toPersianDigits(item.results.shown)} از ${toPersianDigits(item.results.total)} نتیجه`
+                      : ''}
                   </Text>
-                </Row>
-                {item.summary ? (
-                  <Text variant="caption" color="textMuted" numberOfLines={2}>
-                    {item.summary}
-                  </Text>
-                ) : null}
-                <Text variant="tiny" color="textFaint">
-                  {KIND_LABEL[item.kind]}
-                  {item.results && item.results.total > item.results.shown
-                    ? ` · ${toPersianDigits(item.results.shown)} از ${toPersianDigits(item.results.total)} نتیجه`
-                    : ''}
-                </Text>
-              </Column>
-            </Row>
-          </Card>
-        </Pressable>
-      ))}
+                </Column>
+              </Row>
+            </Card>
+          </Pressable>
+        );
+      })}
 
       {items.length > 0 ? (
         <Text variant="tiny" color="textFaint">

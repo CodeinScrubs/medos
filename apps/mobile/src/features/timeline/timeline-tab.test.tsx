@@ -11,6 +11,7 @@ import { tablesOf as mockTablesOf } from '@/db/query-tables';
 import { consultations, encounters, imagingStudies, labPanels, labValues, notes } from '@/db/schema';
 import { createPatient } from '@/features/patients/queries';
 import { stamps } from '@/lib/ids';
+import { formatJalaliLong } from '@/lib/jalali';
 import { snapshotDataset } from '@/test/dataset-snapshot';
 import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
@@ -134,6 +135,29 @@ afterEach(async () => {
 });
 
 describe('timeline controls and original navigation ownership', () => {
+  it('shows only the admission date in the card and accessibility label when the hour was not recorded', async () => {
+    const dayOnly = new Date(2026, 9, 8, 12, 1);
+    t.db
+      .insert(encounters)
+      .values({
+        id: 'date-only',
+        patientId,
+        kind: 'admission',
+        admittedAt: dayOnly,
+        admittedAtHasTime: false,
+        ...stamps(at),
+      })
+      .run();
+    await render();
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.props.accessibilityLabel).toBe(`پذیرش، ${formatJalaliLong(dayOnly)}`);
+    expect(text()).not.toContain('۱۲:۰۱');
+    await press(rows()[0]!);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/patient/[id]/encounter',
+      params: { id: patientId, encounterId: 'date-only' },
+    });
+  });
   it('replaces pages instead of growing the scroll tree, returns to newer rows and resets on filter change', async () => {
     seedNotes(95);
     await render();

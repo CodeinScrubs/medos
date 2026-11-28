@@ -74,6 +74,17 @@ const settingValue = async (t: TestDatabase, key: string) =>
   (await t.db.select().from(settings)).find((s) => s.key === key)?.value ?? null;
 
 describe('importTables', () => {
+  it.each([
+    "CREATE TABLE voice_edit_versions (id text PRIMARY KEY, body text); INSERT INTO voice_edit_versions VALUES ('edit', 'cut')",
+    'ALTER TABLE attachments ADD COLUMN voice_edit text',
+  ])('refuses alternate-branch schema even if its migration count is supported (%s)', async (change) => {
+    await addPatient(live, 'Current');
+    await addPatient(backup, 'Preview');
+    backup.conn.execSync(change);
+    attachAsBackup(live, backup);
+    expect(() => importTables(live.conn)).toThrow('ساختار این بکاپ با نسخهٔ نصب‌شده سازگار نیست');
+    expect(await names(live)).toEqual(['Current']);
+  });
   it('restores current workspace raw documents and revisions without decoding or normalizing them', async () => {
     await backup.db.insert(workspaceFormDrafts).values({
       id: 'synthetic-raw',
