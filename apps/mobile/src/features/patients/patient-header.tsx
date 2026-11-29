@@ -13,6 +13,7 @@ import { formatPhone, joinLabels, normalizePhone, toPersianDigits } from '@/lib/
 import { useTheme } from '@/theme';
 
 import { PATIENT_STATUS, SEX_LABELS } from './labels';
+import { allergyEntryTone } from './logic';
 import { setPatientStarred } from './queries';
 
 /**
@@ -99,22 +100,31 @@ export function PatientHeader({ patient }: { patient: Patient }) {
 export function AllergyBanner({ text }: { text: string | null | undefined }) {
   const { colors, radii, spacing } = useTheme();
   const recorded = text?.trim() ?? '';
-  const isNone = /^\s*(nkda|nkfa|none|ندارد|هیچ)\s*$/i.test(recorded);
-  const color = !recorded ? colors.textMuted : isNone ? colors.success : colors.danger;
+  const tone = allergyEntryTone(recorded);
+  const color = tone === 'success' ? colors.success : tone === 'danger' ? colors.danger : colors.textMuted;
 
   return (
     <Row
       gap="sm"
       align="flex-start"
       style={{
-        backgroundColor: !recorded ? colors.surfaceAlt : isNone ? colors.successSoft : colors.dangerSoft,
+        backgroundColor:
+          tone === 'success' ? colors.successSoft : tone === 'danger' ? colors.dangerSoft : colors.surfaceAlt,
         borderRadius: radii.md,
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
       }}
     >
       <Ionicons
-        name={!recorded ? 'help-circle-outline' : isNone ? 'shield-checkmark-outline' : 'warning-outline'}
+        name={
+          !recorded
+            ? 'help-circle-outline'
+            : tone === 'success'
+              ? 'shield-checkmark-outline'
+              : tone === 'danger'
+                ? 'warning-outline'
+                : 'information-circle-outline'
+        }
         size={18}
         color={color}
         style={{ marginTop: 2 }}

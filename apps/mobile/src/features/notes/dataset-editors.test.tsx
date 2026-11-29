@@ -7,6 +7,7 @@ import { ErrorNotice } from '@/components/error-notice';
 import { alertError } from '@/components/feedback';
 import { QuickDateField } from '@/components/quick-date-field';
 import { Button, EmptyState, Input, Text } from '@/components/ui';
+import { VoiceNotePlayer } from '@/components/voice-note-player';
 import { restoreDatabase } from '@/db/client';
 import { attachments, noteDrafts, notes, orders, patients } from '@/db/schema';
 import { importTables } from '@/features/backup/import';
@@ -857,6 +858,39 @@ describe('note route ownership and delayed history confirmations', () => {
       expect(mockBack).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('keeps a legacy draft voice unless its own focused deletion is confirmed', async () => {
+    const voices = ['first', 'second'].map((name) => ({
+      relativePath: `media/${name}.m4a`,
+      durationMs: 2000,
+      sizeBytes: 1024,
+    }));
+    await writeNoteDraft('voice-draft', { patientId, noteId: null }, { ...fields, voices });
+    mockParams.draftId = 'voice-draft';
+    await act(async () => {
+      tree = create(<NoteEditorScreen />);
+      await settle();
+    });
+    const players = () => tree!.root.findAllByType(VoiceNotePlayer);
+    expect(players()).toHaveLength(2);
+    act(() => players()[0]!.props.onLongPress());
+    const [, , choices] = jest.mocked(Alert.alert).mock.calls.at(-1)!;
+    expect(choices?.[0]?.style).toBe('cancel');
+    expect(players()).toHaveLength(2);
+    mockFocused = false;
+    act(() => choices?.[1]?.onPress?.());
+    expect(players()).toHaveLength(2);
+    mockFocused = true;
+    act(() => players()[0]!.props.onLongPress());
+    const [, , confirmed] = jest.mocked(Alert.alert).mock.calls.at(-1)!;
+    await act(async () => {
+      confirmed?.[1]?.onPress?.();
+      jest.advanceTimersByTime(4000);
+      await settle();
+    });
+    expect(players().map((player) => player.props.relativePath)).toEqual(['media/second.m4a']);
+    expect(t.db.select().from(noteDrafts).get()!.voices).toEqual([voices[1]]);
+  });
 
   it('resolves a refused raw revision after showing the other persisted draft, retaining local input', async () => {
     await writeNoteDraft('review-draft', { patientId, noteId: null }, { ...fields, body: 'Original raw text' });

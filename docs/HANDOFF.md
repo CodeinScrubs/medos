@@ -33,6 +33,30 @@ wrong, never rewrite them to look better.
 
 ---
 
+## 2026-11-29 — Review the .73 bedside audit and deliver .74
+
+**Agent:** GPT-6 via Codex.
+**Commits:** Version 0.11.74/code 90, with no new schema migration.
+
+**Changed**
+- Correct allergy banner semantics and round elapsed time down in the existing
+  previews. Keep the original allergy entry visible.
+- Add rate and seek to the existing voice row. Confirm legacy draft voice
+  removal and keep the confirmation tied to the focused draft and file.
+- [Bedside audit and acceptance](bedside-audit-0.11.73.md) records the
+  external patch decisions and signed APK evidence.
+
+**Verified**
+- `npm run check`: 3,015 mobile tests in 199 suites plus five workflow
+  tests. Forty-patient simulated shift and Tehran calendar tests pass.
+- Matching Hermes payloads in signed owner and isolated QA APKs. A52s QA
+  upgrade from .71, lab context, note recovery, actual voice playback, and
+  result follow-through across discharge passed with synthetic data.
+
+**Not verified**
+- Live personal-data upgrade, full real shift, physical notification reboot or
+  deep Doze, and the owner's chosen background-backup provider.
+
 ## 2026-11-29 — Review Preview .51 and integrate the applicable fixes
 
 **Agent:** GPT-6 via Codex.

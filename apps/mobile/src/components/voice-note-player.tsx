@@ -1,15 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Row, Text } from '@/components/ui';
+import { formatDuration } from '@/lib/duration';
 import { prepareAudioForPlayback } from '@/platform/audio';
 import { logError } from '@/platform/error-log';
 import { mediaExists } from '@/platform/media';
 import { useTheme } from '@/theme';
-
-import { formatDuration } from './voice-recorder';
 
 /**
  * Play / pause with a progress bar. Rewinds to the start when it finishes, so
@@ -48,15 +47,26 @@ export function VoiceNotePlayer({
   const player = useAudioPlayer(uri ?? null, { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
   const [problem, setProblem] = useState<string | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [rate, setRate] = useState(1);
+  const starting = useRef(false);
+  const reportProblem = useCallback((error: unknown, message = 'پخش نشد') => {
+    setProblem(message);
+    logError(error, { source: 'handled', context: 'voice note playback' });
+  }, []);
 
   useEffect(() => {
-    if (status.didJustFinish) {
+    if (!status.didJustFinish) return;
+    async function rewind() {
       player.pause();
-      void player.seekTo(0);
+      await player.seekTo(0);
     }
-  }, [status.didJustFinish, player]);
+    void rewind().catch(reportProblem);
+  }, [status.didJustFinish, player, reportProblem]);
 
   async function toggle() {
+    if (starting.current) return;
+    starting.current = true;
     try {
       if (player.playing) {
         player.pause();
@@ -72,11 +82,32 @@ export function VoiceNotePlayer({
       // or the session was busy — gets its source again rather than silence.
       if (!status.isLoaded) player.replace(uri);
       if (status.didJustFinish) await player.seekTo(0);
+      player.setPlaybackRate(rate);
       player.play();
     } catch (e) {
-      setProblem('پخش نشد');
-      logError(e, { source: 'handled', context: 'voice note playback' });
+      reportProblem(e);
+    } finally {
+      starting.current = false;
     }
+  }
+
+  function changeRate() {
+    if (starting.current) return;
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+    try {
+      player.setPlaybackRate(next);
+      setRate(next);
+    } catch (e) {
+      reportProblem(e, 'سرعت پخش تغییر نکرد');
+    }
+  }
+
+  const canSeek = Boolean(uri) && status.isLoaded && Number.isFinite(status.duration) && status.duration > 0;
+  function seek(seconds: number) {
+    if (!canSeek || starting.current || !Number.isFinite(seconds)) return;
+    const target = Math.max(0, Math.min(seconds, status.duration));
+    setProblem(null);
+    void player.seekTo(target).catch((e) => reportProblem(e, 'جابه‌جایی انجام نشد'));
   }
 
   const total = status.duration > 0 ? status.duration * 1000 : (durationMs ?? 0);
@@ -115,14 +146,45 @@ export function VoiceNotePlayer({
             </Text>
           ) : null}
           {/* Progress runs left-to-right like every audio scrubber, even in RTL. */}
-          <View style={[styles.track, { backgroundColor: colors.border, direction: 'ltr' }]}>
-            <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: colors.primary }]} />
-          </View>
+          <Pressable
+            accessibilityRole="adjustable"
+            accessibilityLabel="جابه‌جایی در زمان وویس"
+            accessibilityValue={{ text: formatDuration(elapsed) }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            disabled={!canSeek}
+            onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+            onPress={(e) => {
+              if (trackWidth > 0) seek((e.nativeEvent.locationX / trackWidth) * status.duration);
+            }}
+            onAccessibilityAction={(e) => {
+              const action = e.nativeEvent.actionName;
+              if (action === 'increment') seek(status.currentTime + 10);
+              if (action === 'decrement') seek(status.currentTime - 10);
+            }}
+            style={styles.scrubber}
+          >
+            <View pointerEvents="none" style={[styles.track, { backgroundColor: colors.border, direction: 'ltr' }]}>
+              <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: colors.primary }]} />
+            </View>
+          </Pressable>
         </View>
 
         <Text variant="tiny" color="textMuted">
           {status.playing || elapsed > 0 ? formatDuration(elapsed) : formatDuration(total)}
         </Text>
+        {uri ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`سرعت پخش ${rate} برابر`}
+            onPress={changeRate}
+            style={styles.rate}
+            hitSlop={4}
+          >
+            <Text variant="tiny" color={rate === 1 ? 'textMuted' : 'primary'} numeric>
+              {rate}×
+            </Text>
+          </Pressable>
+        ) : null}
       </Row>
     </Pressable>
   );
@@ -131,6 +193,8 @@ export function VoiceNotePlayer({
 const styles = StyleSheet.create({
   grow: { flex: 1, gap: 4 },
   play: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  scrubber: { minHeight: 22, justifyContent: 'center' },
+  rate: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },
 });

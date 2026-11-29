@@ -242,11 +242,13 @@ export function formatRelative(value: DateInput, now: Date = new Date()): string
 export function formatRelativeTime(value: DateInput, now: Date = new Date()): string {
   const date = coerce(value);
   if (!date) return '—';
-  const mins = Math.round((now.getTime() - date.getTime()) / 60_000);
+  const elapsed = now.getTime() - date.getTime();
+  if (elapsed < 0) return formatRelative(date, now);
+  const mins = Math.floor(elapsed / 60_000);
   if (mins === 0) return 'همین الان';
-  if (mins > 0 && mins < 60) return `${toPersianDigits(mins)} دقیقه پیش`;
-  const hours = Math.round(mins / 60);
-  if (hours > 0 && hours < 24 && daysBetween(date, now) === 0) {
+  if (mins < 60) return `${toPersianDigits(mins)} دقیقه پیش`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24 && daysBetween(date, now) === 0) {
     return `${toPersianDigits(hours)} ساعت پیش`;
   }
   return formatRelative(date, now);

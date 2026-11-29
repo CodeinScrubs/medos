@@ -1,8 +1,21 @@
 import type { Patient } from '@/db/schema';
 import { formatAge } from '@/lib/jalali';
-import { buildSearchText, joinLabels, normalizePhone, parseDecimal } from '@/lib/persian';
+import { buildSearchText, joinLabels, normalizePersian, normalizePhone, parseDecimal } from '@/lib/persian';
 
 import { SEX_LABELS } from './labels';
+
+/** Classify the whole entry and preserve qualified negatives such as NKDA. */
+export function allergyEntryTone(text: string | null | undefined): 'neutral' | 'success' | 'danger' {
+  if (!text?.trim()) return 'neutral';
+  const phrase = normalizePersian(text)
+    .replace(/[.،,]+$/, '')
+    .trim();
+  if (/^(nka|none|no (known )?allergies|ندارد|هیچ|بدون (الرژی|حساسیت)|(الرژی|حساسیت) ندارد)$/.test(phrase))
+    return 'success';
+  if (/^(nkda|nkfa|no (known )?(drug|food) allergies|(الرژی|حساسیت) (دارویی|غذایی) ندارد)$/.test(phrase))
+    return 'neutral';
+  return 'danger';
+}
 
 /**
  * What else someone types to find a patient on a ward: the problems on their

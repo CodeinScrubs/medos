@@ -33,6 +33,11 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
+0.11.74/code 90 improves the existing allergy banner, elapsed-time labels and
+voice player. It also confirms removal of a legacy draft voice before editing
+the draft. No new schema migration or navigation entry. See the
+[bedside audit](bedside-audit-0.11.73.md) for the external patch review.
+
 0.11.73/code 89 checks authenticated archive schema before replacing media or
 rows, corrects Jalali month shortcuts and shows consult requests and responses
 as separate events. Date-only admissions display their recorded day in the
@@ -127,7 +132,7 @@ clinical review are additional gates. The phone is not the sole remaining work.
 | D08 | Truthful failures and recoverable deletion | Covered screens retain input with retry; old dataset callbacks refuse writes. Patient/note/capture/task restore exists. .56 adds audited restore for labs, imaging, vitals, orders, consults, diagnoses and historical/inactive encounters, with original full-row basis and patient/episode ownership. .58 adds companion/follow-up restore, clinical-sequence recovery tokens and retained delete/status/result/postpone intent. Lab deletion and required clinical audit/history share the write transaction. Notebook trash and broader interruption/device acceptance remain. Never infer a deleted encounter's former active state. |
 | D09 | Consistent rounds and active episode | New memberships validate live ownership, preserve reorder/handoff and use latest published clinical note independent of pins. .45 makes encounter readers consistent. Imported duplicate memberships/episodes are preserved; clinical duplicate resolution and broader native rounds acceptance remain open. |
 | D10 | Compatible verified backup/restore | Format/KDF remain frozen; verified destination strength governs pruning. Restore excludes admitted writers/file jobs and preserves original ownership of old forms. Independent old/current restore exists in versioned reports. Critical swap/commit interruption, low disk, provider grants and second-device recovery remain open. |
-| D11 | Recoverable follow-up/reminder intent | Database-first writes, stable ids/revisions, repair and failed-outcome retention are covered in software. .58 recovery preserves outcome/status/deadline and reports native repair separately; retained row checks protect clinical choices across live refresh. .71 records posted notifications and the missed-deadline boot boundary. .72 separates result milestones from closure and leaves the existing reminder intact until closure. Physical restart/Doze and result follow-through remain device checks. |
+| D11 | Recoverable follow-up/reminder intent | Database-first writes, stable ids/revisions, repair and failed-outcome retention are covered in software. .58 recovery preserves outcome/status/deadline and reports native repair separately; retained row checks protect clinical choices across live refresh. .71 records posted notifications and the missed-deadline boot boundary. .72 separates result milestones from closure and leaves the existing reminder intact until closure. The .74 A52s QA run exercised result follow-through and discharge. Physical restart/Doze remains a separate device check. |
 | D12 | Jalali occasions and communication | Leap-day edits/raw recovery, scheduled occurrence-year text, database-first reminder revision/repair and explicit sent confirmation are implemented in software. Test real lifecycle/delivery separately. Do not transmit messages during development tests. |
 
 Reproduce before changing. Each new persistence path needs migrated-SQLite
