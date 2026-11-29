@@ -33,6 +33,31 @@ wrong, never rewrite them to look better.
 
 ---
 
+## 2026-11-29 — Verify clean 0.11.74 owner startup and review the proposed add-ons
+
+**Agent:** GPT-6 via Codex.
+**Commits:** Documentation only. The installed app uses the signed `b203b23` runtime.
+
+**Verified**
+- On A52s, matched the installed owner signer, upgraded to 0.11.74/code 90,
+  checked the all-status patient list, and reset only the owner app as requested.
+  Two cold starts, an empty list, patient intake and shift setup opened afterwards.
+- `npm run check` passed 3,015 mobile tests and five workflow tests on `b203b23`.
+- The other .74 ZIP carries code 90, six later migrations and 60 tables versus
+  54 on main. It adds redundant draft stores and a second result workflow.
+  Manual lab entry creates result work, while photo import inserts the panel directly.
+- The 16-file add-on patch dry-runs and labels all 80 audit actions. A synthetic
+  run of its redacted SBAR retained the name and ID in appended shift free text
+  and kept the bed. Custom phrase writes need dataset ownership checks.
+
+**Open threads**
+- Keep the accepted .74 runtime for first shift use. Review structured allergy
+  and home-medication changes separately with one result workflow and native
+  acceptance. Treat audit filter completeness and add-on privacy as test gates.
+
+**Not verified**
+- The proposed variants' full suites or native behavior, and a real clinical shift.
+
 ## 2026-11-29 — Review the .73 bedside audit and deliver .74
 
 **Agent:** GPT-6 via Codex.
