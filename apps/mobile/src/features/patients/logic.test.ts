@@ -2,9 +2,24 @@ import { describe, expect, it } from '@jest/globals';
 
 import { RLM } from '@/lib/persian';
 
-import { parseAgeYears, patientIdentity, patientPickerSublabel } from './logic';
+import { allergyEntryTone, parseAgeYears, patientIdentity, patientPickerSublabel } from './logic';
 
 const NOW = new Date(2026, 8, 26);
+
+describe('allergy entry', () => {
+  it.each(['NKA', 'No allergies', ' No known allergies. ', 'حساسیت ندارد', 'آلرژي ندارد.', 'بدون آلرژی', 'ندارد.'])(
+    'accepts an explicit complete negative entry (%s)',
+    (entry) => expect(allergyEntryTone(entry)).toBe('success'),
+  );
+  it.each([null, '', '  ', 'NKDA', 'NKFA', 'No known drug allergies.', 'حساسیت دارویی ندارد'])(
+    'keeps unrecorded or qualified entries neutral (%s)',
+    (entry) => expect(allergyEntryTone(entry)).toBe('neutral'),
+  );
+  it.each(['Latex', 'NKDA, Latex', 'No allergies?', 'خیر؟', 'آلرژی ندارد، پنی‌سیلین؟', 'NKA / unconfirmed'])(
+    'preserves the warning for positive or ambiguous entries (%s)',
+    (entry) => expect(allergyEntryTone(entry)).toBe('danger'),
+  );
+});
 
 describe('whole-year fallback age', () => {
   it.each(['', '   '])('keeps unknown age distinct from zero (%p)', (input) => {

@@ -927,13 +927,30 @@ function NoteEditor({
           />
         ) : (
           <Column gap="sm">
-            {fields.voices.map((v, i) => (
+            {fields.voices.map((v) => (
               <VoiceNotePlayer
                 key={v.relativePath}
                 uri={mediaUri(v.relativePath)}
                 relativePath={v.relativePath}
                 durationMs={v.durationMs}
-                onLongPress={() => update({ voices: fields.voices.filter((_, j) => j !== i) })}
+                onLongPress={
+                  locked || completed
+                    ? undefined
+                    : () =>
+                        Alert.alert('حذف وویس از پیش‌نویس؟', undefined, [
+                          { text: 'انصراف', style: 'cancel' },
+                          {
+                            text: 'حذف',
+                            style: 'destructive',
+                            onPress: () => {
+                              if (!navigation.isFocused()) return;
+                              update({
+                                voices: latest.current.voices.filter((voice) => voice.relativePath !== v.relativePath),
+                              });
+                            },
+                          },
+                        ])
+                }
               />
             ))}
             <VoiceNotesSection

@@ -242,6 +242,17 @@ describe('relative days', () => {
     expect(formatRelativeTime(d(2024, 6, 10, 12, 0), now)).toBe('۳ ساعت پیش');
     expect(formatRelativeTime(d(2024, 6, 9, 20, 0), now)).toBe('دیروز');
   });
+
+  it.each([
+    [-20, 'امروز'],
+    [35, 'همین الان'],
+    [60, '۱ دقیقه پیش'],
+    [3_580, '۵۹ دقیقه پیش'],
+    [3_600, '۱ ساعت پیش'],
+    [5_400, '۱ ساعت پیش'],
+  ])('reports completed elapsed units for %s seconds', (seconds, expected) => {
+    expect(formatRelativeTime(new Date(now.getTime() - seconds * 1000), now)).toBe(expected);
+  });
 });
 
 describe('age', () => {
