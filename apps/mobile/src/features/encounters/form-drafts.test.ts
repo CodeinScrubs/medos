@@ -150,7 +150,7 @@ describe('unpublished episode input on migrated SQLite', () => {
   it('requires a decision for every open order, task, consult and follow-up before discharge', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic pending task' });
-    const order = await createOrder({ patientId, encounterId: target, kind: 'drug', name: 'Synthetic active order' });
+    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic active order' });
     const work = await dischargeWorkQuery(patientId, target);
     const doc = await dischargeDocument(target);
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work)).rejects.toThrow(
@@ -246,7 +246,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const dueAt = new Date(now.getTime() + 3600000);
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic conversion', dueAt });
-    const order = await createOrder({ patientId, encounterId: target, kind: 'drug', name: 'Synthetic order' });
+    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic order' });
     const consult = await createConsult({ patientId, encounterId: target, reason: 'Synthetic consult' });
     const followup = await createFollowUp({ patientId, dueAt, reason: 'Synthetic follow-up', channel: 'call', priority: 'normal' });
     const work = await dischargeWorkQuery(patientId, target);
