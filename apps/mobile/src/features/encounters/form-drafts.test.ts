@@ -49,7 +49,7 @@ async function document(mode: EncounterFormMode = 'new', target: string | null =
   return encounterFormSeed(await encounterFormQuery(mode, patientId, target), mode, target, now).document;
 }
 async function dischargeDocument(target: string): Promise<Extract<EncounterFormDocument, { mode: 'discharge' }>> {
-  const doc = await dischargeDocument(target);
+  const doc = await document('discharge', target);
   if (doc.mode !== 'discharge') throw new Error('test mode');
   return doc;
 }
