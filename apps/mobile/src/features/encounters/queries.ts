@@ -22,13 +22,13 @@ import {
   type Encounter,
   type PatientStatus,
 } from '@/db/schema';
-import { refreshPatientSearchText } from '@/features/patients/search-index';
 import { reconcileFollowUpReminder } from '@/features/followups/reminder-queries';
+import { refreshPatientSearchText } from '@/features/patients/search-index';
 import { reconcileTaskReminder } from '@/features/tasks/reminder-queries';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
-import { statusAfterDischarge, statusForEncounterKind } from './logic';
 import type { DischargeWorkDecision } from './form-draft';
+import { statusAfterDischarge, statusForEncounterKind } from './logic';
 import { activeEncounterIdQuery, activeEncounterQuery, encounterRecencyOrder, statusFor } from './status';
 
 const alive = isNull(encounters.deletedAt);
