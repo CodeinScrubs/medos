@@ -15,7 +15,12 @@ import {
 import { importTables } from '@/features/backup/import';
 import { createConsult, markConsultRequested, saveConsultAnswerDraft } from '@/features/consults/queries';
 import { addDiagnosis, deleteDiagnosis, updateDiagnosis } from '@/features/diagnoses/queries';
-import { dischargeEncounterInTransaction, openEncounter } from '@/features/encounters/queries';
+import {
+  dischargeDecision,
+  dischargeWorkQuery,
+  dischargeEncounterInTransaction,
+  openEncounter,
+} from '@/features/encounters/queries';
 import { reconcileAllPatientStatuses } from '@/features/encounters/status';
 import { createFollowUp } from '@/features/followups/queries';
 import { createImagingStudy } from '@/features/imaging/queries';
@@ -249,11 +254,26 @@ describe('ordinary clinical mutations and permanent exact history', () => {
       return id;
     });
     const discharge = new Date(now.getTime() + 86400000);
+    const work = await dischargeWorkQuery(patientId, episode);
     t.db.transaction((tx) =>
       dischargeEncounterInTransaction(
         tx,
         episode,
-        { dischargedAt: discharge, dischargeType: 'improved', nextStatus: 'followup' },
+        {
+          dischargedAt: discharge,
+          dischargeType: 'improved',
+          nextStatus: 'followup',
+          workDecisions: [
+            dischargeDecision(
+              work.find((row) => row.id === running)!,
+              'end',
+            ),
+            dischargeDecision(
+              work.find((row) => row.id === held)!,
+              'end',
+            ),
+          ],
+        },
         discharge,
       ),
     );
@@ -309,11 +329,18 @@ describe('failure and compatibility boundaries', () => {
         dischargeEncounterInTransaction(
           tx,
           episode,
-          { dischargedAt: now, dischargeType: 'improved', nextStatus: 'discharged' },
+          {
+            dischargedAt: now,
+            dischargeType: 'improved',
+            nextStatus: 'discharged',
+            workDecisions: dischargeWorkQuery(patientId, episode, tx)
+              .all()
+              .map((item) => dischargeDecision(item, 'end')),
+          },
           now,
         ),
       ),
-    ).toThrow();
+    ).toThrow('Synthetic history failure');
     expect(databaseRows(t)).toEqual(before);
   });
   it('rolls back deletion and its new versions if the required audit fails', async () => {

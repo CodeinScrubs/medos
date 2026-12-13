@@ -8,7 +8,9 @@ import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 
 import {
   deleteEncounter,
+  dischargeDecision,
   dischargeEncounter,
+  dischargeWorkQuery,
   EncounterNotEmptyError,
   encounterRecordCount,
   openEncounter,
@@ -36,6 +38,16 @@ beforeEach(async () => {
 
 const patientStatus = async () => (await t.db.select().from(patients))[0]?.status;
 
+function endOrders(encounterId: string, ...ids: string[]) {
+  const work = dischargeWorkQuery(patientId, encounterId).all();
+  return ids.map((id) =>
+    dischargeDecision(
+      work.find((item) => item.kind === 'order' && item.id === id)!,
+      'end',
+    ),
+  );
+}
+
 describe('encounters', () => {
   it.each(['active', 'held'] as const)(
     'discharge preserves another patient\u2019s imported %s order even when its episode reference is wrong',
@@ -62,7 +74,12 @@ describe('encounters', () => {
       const beforePatient = t.db.select().from(patients).where(eq(patients.id, otherPatient)).get();
       const dischargedAt = new Date('2025-01-02T12:00:00.123Z');
 
-      await dischargeEncounter(encounterId, { dischargedAt, dischargeType: 'improved', nextStatus: 'discharged' });
+      await dischargeEncounter(encounterId, {
+        dischargedAt,
+        dischargeType: 'improved',
+        nextStatus: 'discharged',
+        workDecisions: endOrders(encounterId, ownOrder),
+      });
 
       expect(t.db.select().from(orders).where(eq(orders.id, 'synthetic-foreign-order')).get()).toEqual(beforeOrder);
       expect(t.db.select().from(patients).where(eq(patients.id, otherPatient)).get()).toEqual(beforePatient);
@@ -74,6 +91,20 @@ describe('encounters', () => {
     },
   );
 
+  it('refuses a direct discharge that does not explicitly end an active order', async () => {
+    const at = new Date('2025-01-01T12:00:00.123Z');
+    const encounterId = await openEncounter({ patientId, kind: 'admission', admittedAt: at });
+    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic active order' });
+    await expect(
+      dischargeEncounter(encounterId, {
+        dischargedAt: new Date('2025-01-02T12:00:00.123Z'),
+        dischargeType: 'improved',
+        nextStatus: 'discharged',
+      }),
+    ).rejects.toThrow('برای هر دستور بستری');
+    expect(t.db.select().from(orders).where(eq(orders.id, order)).get()?.status).toBe('active');
+    expect(t.db.select().from(encounters).where(eq(encounters.id, encounterId)).get()?.isActive).toBe(true);
+  });
   it('admits, supersedes and discharges, keeping the patient’s status in step', async () => {
     const first = await openEncounter({ patientId, kind: 'emergency' });
     expect(await patientStatus()).toBe('admitted');
@@ -204,7 +235,8 @@ describe('encounters', () => {
       const id = await openEncounter({ patientId, kind: 'admission', ward: 'Original' });
       // Delete is allowed only for an empty episode. The discharge case also
       // checks rollback of orders that were ended before the failed status write.
-      if (operation === 'discharge') await createOrder({ patientId, kind: 'drug', name: 'Synthetic medication' });
+      const order =
+        operation === 'discharge' ? await createOrder({ patientId, kind: 'drug', name: 'Synthetic medication' }) : null;
       const before = {
         patient: t.db.select().from(patients).get(),
         encounters: t.db.select().from(encounters).all(),
@@ -221,6 +253,7 @@ describe('encounters', () => {
             return updateEncounter(id, { kind: 'outpatient' });
           case 'discharge':
             return dischargeEncounter(id, {
+              workDecisions: endOrders(id, order!),
               dischargedAt: new Date(),
               dischargeType: 'improved',
               nextStatus: 'followup',
@@ -351,6 +384,7 @@ describe('kardex', () => {
     const first = await openEncounter({ patientId, kind: 'admission' });
     const old = await createOrder({ patientId, kind: 'drug', name: 'Ceftriaxone', dose: '1 g' });
     await dischargeEncounter(first, {
+      workDecisions: endOrders(first, old),
       dischargedAt: new Date(),
       dischargeType: 'improved',
       nextStatus: 'discharged',
@@ -378,7 +412,12 @@ describe('kardex', () => {
     await setOrderStatus(stopped, 'discontinued');
 
     const dischargedAt = new Date();
-    await dischargeEncounter(encounterId, { dischargedAt, dischargeType: 'improved', nextStatus: 'discharged' });
+    await dischargeEncounter(encounterId, {
+      dischargedAt,
+      dischargeType: 'improved',
+      nextStatus: 'discharged',
+      workDecisions: endOrders(encounterId, running, held),
+    });
 
     const byId = Object.fromEntries((await t.db.select().from(orders)).map((o) => [o.id, o]));
     expect(byId[running]?.status).toBe('completed');

@@ -9,6 +9,14 @@ import { withAssumedHour } from './logic';
 
 const kind = z.enum(['admission', 'outpatient', 'emergency', 'consult_only']);
 const dischargeType = z.enum(['recovered', 'improved', 'referred', 'ama', 'death', 'other']);
+const dischargeWorkDecision = z
+  .object({
+    kind: z.enum(['order', 'task', 'consult', 'followup']),
+    id: z.string().min(1),
+    basis: z.string().min(1),
+    action: z.enum(['keep', 'handoff', 'cancel', 'convert', 'end']),
+  })
+  .strict();
 const nullableText = z.string().nullable();
 const date = z.object({ dateText: z.string(), clockText: z.string(), customOpen: z.boolean() }).strict();
 const snapshot = z
@@ -50,6 +58,7 @@ const dischargeFields = z
     nextStatus: z.enum(['discharged', 'followup', 'outpatient']),
     date,
     outcomeNotes: z.string(),
+    workDecisions: z.array(dischargeWorkDecision).default([]),
   })
   .strict();
 const documentSchema = z.discriminatedUnion('mode', [
@@ -78,6 +87,7 @@ const documentSchema = z.discriminatedUnion('mode', [
 export type EncounterFormDocument = z.infer<typeof documentSchema>;
 export type EncounterFormFields = z.infer<typeof encounterFields>;
 export type DischargeFormFields = z.infer<typeof dischargeFields>;
+export type DischargeWorkDecision = z.infer<typeof dischargeWorkDecision>;
 export type EncounterFormMode = EncounterFormDocument['mode'];
 export type EncounterFormBasis = z.infer<typeof basis>;
 
@@ -128,6 +138,7 @@ export function initialEncounterDocument(
       nextStatus: 'discharged',
       date: rawDate(now, now),
       outcomeNotes: '',
+      workDecisions: [],
     };
     return { version: 1, mode, basis: base, initial, fields: { ...initial, date: { ...initial.date } } };
   }

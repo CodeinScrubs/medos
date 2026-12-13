@@ -20,10 +20,11 @@ import {
 } from './form-draft';
 import {
   dischargeEncounterInTransaction,
-  dischargeWorkQuery,
+  reconcileDischargeWorkEffects,
   openEncounterInTransaction,
   updateEncounterInTransaction,
   type DischargeWork,
+  type DischargeWorkEffects,
 } from './queries';
 
 const target = alias(encounters, 'form_target');
@@ -197,7 +198,7 @@ export async function commitEncounterFormDraft(
         )
         .get();
       if (!saved) throw new EncounterFormConflict('نوبت ثبت‌شده در دسترس نیست؛ دوباره ساخته نشد.');
-      return { id: saved.id, replay: true };
+      return { id: saved.id, replay: true, dischargeEffects: null };
     }
     if (
       draft
@@ -234,16 +235,10 @@ export async function commitEncounterFormDraft(
         })
         .run();
     let publishedId: string;
+    let dischargeEffects: DischargeWorkEffects | null = null;
     if (stored.mode === 'discharge') {
-      const shown = new Map(shownWork?.map((item) => [`${item.kind}:${item.id}`, JSON.stringify(item)]));
-      const currentWork = dischargeWorkQuery(patientId, encounterId!, tx).all();
-      if (
-        !shownWork ||
-        currentWork.length !== shown.size ||
-        currentWork.some((item) => shown.get(`${item.kind}:${item.id}`) !== JSON.stringify(item))
-      )
-        throw new Error('کارهای باز تغییر کرده‌اند. فهرست تازه را مرور کنید و دوباره ثبت کنید.');
-      dischargeEncounterInTransaction(
+      if (!shownWork) throw new Error('کارهای باز تغییر کرده‌اند. فهرست تازه را مرور کنید و دوباره ثبت کنید.');
+      dischargeEffects = dischargeEncounterInTransaction(
         tx,
         encounterId!,
         {
@@ -251,8 +246,10 @@ export async function commitEncounterFormDraft(
           dischargeType: stored.fields.dischargeType,
           nextStatus: stored.fields.nextStatus,
           outcomeNotes: stored.fields.outcomeNotes.trim() || null,
+          workDecisions: stored.fields.workDecisions,
         },
         now,
+        shownWork,
       );
       publishedId = encounterId!;
     } else {
@@ -278,8 +275,9 @@ export async function commitEncounterFormDraft(
       .set({ committedEncounterId: publishedId, revision: expectedRevision + 1, ...softDelete(now) })
       .where(eq(encounterFormDrafts.id, id))
       .run();
-    return { id: publishedId, replay: false };
+    return { id: publishedId, replay: false, dischargeEffects };
   });
+  if (result.dischargeEffects) await reconcileDischargeWorkEffects(result.dischargeEffects);
   return result.id;
 }
 export async function inspectEncounterForm(
