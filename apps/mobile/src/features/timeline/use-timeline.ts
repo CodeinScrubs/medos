@@ -7,12 +7,18 @@ import { NOTE_TYPE_LABELS } from '@/features/notes/labels';
 
 import { timelinePage, type TimelineCursor, type TimelineFilter } from './logic';
 import {
+  timelineCapturesQuery,
   timelineConsultsQuery,
   timelineEncountersQuery,
+  timelineFollowUpsQuery,
   timelineImagingQuery,
   timelineLabPreviewQuery,
   timelineLabsQuery,
+  timelineMediaQuery,
   timelineNotesQuery,
+  timelineOrdersQuery,
+  timelineTasksQuery,
+  timelineVitalsQuery,
 } from './queries';
 
 export type { TimelineItem, TimelineKind } from './logic';
@@ -28,6 +34,12 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
   const responses = useLive(timelineConsultsQuery(patientId, 'response', enabled('consult'), cursor), deps);
   const admissions = useLive(timelineEncountersQuery(patientId, 'in', enabled('encounter'), cursor), deps);
   const discharges = useLive(timelineEncountersQuery(patientId, 'out', enabled('encounter'), cursor), deps);
+  const vitals = useLive(timelineVitalsQuery(patientId, enabled('vital'), cursor), deps);
+  const orders = useLive(timelineOrdersQuery(patientId, enabled('order'), cursor), deps);
+  const tasks = useLive(timelineTasksQuery(patientId, enabled('task'), cursor), deps);
+  const followups = useLive(timelineFollowUpsQuery(patientId, enabled('followup'), cursor), deps);
+  const captures = useLive(timelineCapturesQuery(patientId, enabled('capture'), cursor), deps);
+  const media = useLive(timelineMediaQuery(patientId, enabled('media'), cursor), deps);
   const page = useMemo(
     () =>
       timelinePage([
@@ -38,8 +50,14 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
         ...(responses.data ?? []),
         ...(admissions.data ?? []),
         ...(discharges.data ?? []),
+        ...(vitals.data ?? []),
+        ...(orders.data ?? []),
+        ...(tasks.data ?? []),
+        ...(followups.data ?? []),
+        ...(captures.data ?? []),
+        ...(media.data ?? []),
       ]),
-    [notes.data, labs.data, imaging.data, requests.data, responses.data, admissions.data, discharges.data],
+    [notes.data, labs.data, imaging.data, requests.data, responses.data, admissions.data, discharges.data, vitals.data, orders.data, tasks.data, followups.data, captures.data, media.data],
   );
   const labIds = page.items.filter((item) => item.kind === 'lab').map((item) => item.sourceId);
   const values = useLive(timelineLabPreviewQuery(patientId, labIds), [patientId, JSON.stringify(labIds)]);
@@ -76,6 +94,12 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
     { label: 'پاسخ کانسالت', active: enabled('consult'), query: responses },
     { label: 'پذیرش‌ها', active: enabled('encounter'), query: admissions },
     { label: 'ترخیص‌ها', active: enabled('encounter'), query: discharges },
+    { label: 'علائم حیاتی', active: enabled('vital'), query: vitals },
+    { label: 'کاردکس', active: enabled('order'), query: orders },
+    { label: 'کارها', active: enabled('task'), query: tasks },
+    { label: 'پیگیری‌ها', active: enabled('followup'), query: followups },
+    { label: 'ثبت سریع', active: enabled('capture'), query: captures },
+    { label: 'رسانه‌ها', active: enabled('media'), query: media },
   ].filter((source) => source.active);
   const failed = sources.filter(({ query }) => query.error);
   const invalidDateError = page.invalidDates

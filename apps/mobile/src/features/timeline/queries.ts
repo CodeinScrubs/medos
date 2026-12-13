@@ -3,13 +3,19 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { db } from '@/db/client';
 import {
+  attachments,
+  captureInbox,
   consultations,
   encounters,
+  followUps,
   imagingStudies,
   labPanels,
   labValues,
   notes,
+  orders,
   patients,
+  tasks,
+  vitals,
   type NoteType,
 } from '@/db/schema';
 import { labPanelHasForeignValues } from '@/features/labs/ownership-queries';
@@ -27,7 +33,14 @@ function fields(
   at: SQL,
   title: SQL,
   summary: SQL,
-  { suffix = '', type = sql`NULL`, timeKnown = sql`1` }: { suffix?: string; type?: SQL; timeKnown?: SQL } = {},
+  {
+    suffix = '',
+    type = sql`NULL`,
+    timeKnown = sql`1`,
+    recordedAt = at,
+    encounterId = sql`NULL`,
+    source = sql`${kind}`,
+  }: { suffix?: string; type?: SQL; timeKnown?: SQL; recordedAt?: SQL; encounterId?: SQL; source?: SQL } = {},
 ) {
   return {
     id: keyOf(kind, id, suffix),
@@ -35,6 +48,9 @@ function fields(
     kind: sql<TimelineKind>`${kind}`,
     at: sql<Date | null>`${at}`.mapWith(timestamp),
     timeKnown: sql<number>`${timeKnown}`.mapWith((value: number) => value === 1),
+    recordedAt: sql<Date | null>`${recordedAt}`.mapWith(timestamp),
+    encounterId: sql<string | null>`${encounterId}`,
+    source: sql<string>`${source}`,
     title: short(title, 128),
     summary: short(summary, 320),
     noteType: sql<NoteType | null>`${type}`,
@@ -66,7 +82,12 @@ export function timelineNotesQuery(patientId: string, enabled = true, cursor?: T
         at,
         sql`${notes.title}`,
         sql`coalesce(nullif(${notes.body}, ''), ${joined(notes.subjective, notes.objective, notes.assessment, notes.plan)})`,
-        { type: sql`${notes.type}` },
+        {
+          type: sql`${notes.type}`,
+          recordedAt: sql`${notes.createdAt}`,
+          encounterId: sql`${notes.encounterId}`,
+          source: sql`'notes'`,
+        },
       ),
     )
     .from(notes)
@@ -94,6 +115,11 @@ export function timelineLabsQuery(patientId: string, enabled = true, cursor?: Ti
         at,
         sql`${labPanels.name}`,
         sql`case when ${labPanelHasForeignValues()} then 'ارتباط بیمار در این برگه نیاز به بررسی دارد؛ نتایج نمایش داده نمی‌شود.' else ${labPanels.labName} end`,
+        {
+          recordedAt: sql`${labPanels.createdAt}`,
+          encounterId: sql`${labPanels.encounterId}`,
+          source: sql`${labPanels.source}`,
+        },
       ),
     )
     .from(labPanels)
@@ -121,6 +147,11 @@ export function timelineImagingQuery(patientId: string, enabled = true, cursor?:
         at,
         sql`upper(${imagingStudies.modality}) || CASE WHEN coalesce(${imagingStudies.region}, '') = '' THEN '' ELSE ' — ' || ${imagingStudies.region} END`,
         sql`coalesce(${imagingStudies.impression}, ${imagingStudies.reportText})`,
+        {
+          recordedAt: sql`${imagingStudies.createdAt}`,
+          encounterId: sql`${imagingStudies.encounterId}`,
+          source: sql`'imaging_studies'`,
+        },
       ),
     )
     .from(imagingStudies)
@@ -161,7 +192,12 @@ export function timelineConsultsQuery(
         at,
         sql`${title} || case when coalesce(${consultations.specialty}, '') = '' then '' else ' — ' || ${consultations.specialty} end`,
         response ? sql`${consultations.response}` : sql`${consultations.reason}`,
-        { suffix },
+        {
+          suffix,
+          recordedAt: response ? sql`${consultations.updatedAt}` : sql`${consultations.createdAt}`,
+          encounterId: sql`${consultations.encounterId}`,
+          source: sql`'consultations'`,
+        },
       ),
     )
     .from(consultations)
@@ -196,7 +232,13 @@ export function timelineEncountersQuery(
         at,
         sql`${part === 'in' ? 'پذیرش' : 'ترخیص'}`,
         part === 'in' ? joined(encounters.ward, encounters.chiefComplaint) : sql`${encounters.outcomeNotes}`,
-        { suffix: `:${part}`, timeKnown: part === 'in' ? sql`${encounters.admittedAtHasTime}` : sql`1` },
+        {
+          suffix: `:${part}`,
+          timeKnown: part === 'in' ? sql`${encounters.admittedAtHasTime}` : sql`1`,
+          recordedAt: part === 'in' ? sql`${encounters.createdAt}` : sql`${encounters.updatedAt}`,
+          encounterId: sql`${encounters.id}`,
+          source: sql`'encounters'`,
+        },
       ),
     )
     .from(encounters)
@@ -215,6 +257,147 @@ export function timelineEncountersQuery(
     .limit(pageLimit(enabled));
 }
 
+
+/** Bedside observations: event time is when measured; recordedAt is when entered. */
+export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`${vitals.measuredAt}`,
+    key = keyOf('vital', vitals.id);
+  const summary = sql`trim(
+    case when ${vitals.systolic} is not null and ${vitals.diastolic} is not null
+      then cast(${vitals.systolic} as text) || '/' || cast(${vitals.diastolic} as text) else '' end ||
+    case when ${vitals.heartRate} is not null then ' · HR ' || cast(${vitals.heartRate} as text) else '' end ||
+    case when ${vitals.respRate} is not null then ' · RR ' || cast(${vitals.respRate} as text) else '' end ||
+    case when ${vitals.temperature} is not null then ' · T ' || cast(${vitals.temperature} as text) else '' end ||
+    case when ${vitals.spo2} is not null then ' · SpO₂ ' || cast(${vitals.spo2} as text) || '%' else '' end ||
+    case when ${vitals.bloodSugar} is not null then ' · BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end
+  )`;
+  return db
+    .select(fields('vital', vitals.id, at, sql`'علائم حیاتی'`, summary, {
+      recordedAt: sql`${vitals.createdAt}`,
+      encounterId: sql`${vitals.encounterId}`,
+      source: sql`'vitals'`,
+    }))
+    .from(vitals)
+    .innerJoin(patients, eq(vitals.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(vitals.patientId, patientId), isNull(vitals.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
+
+/** Orders are shown as recorded, with their current status and encounter lineage. */
+export function timelineOrdersQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`${orders.updatedAt}`,
+    key = keyOf('order', orders.id);
+  const summary = sql`trim(
+    coalesce(nullif(${orders.dose}, ''), '') ||
+    case when coalesce(${orders.route}, '') <> '' then ' — ' || ${orders.route} else '' end ||
+    case when coalesce(${orders.frequency}, '') <> '' then ' — ' || ${orders.frequency} else '' end ||
+    case ${orders.status} when 'active' then ' — فعال' when 'held' then ' — متوقف موقت' when 'discontinued' then ' — قطع‌شده' else ' — پایان‌یافته' end
+  )`;
+  return db
+    .select(fields('order', orders.id, at, sql`${orders.name}`, summary, {
+      recordedAt: sql`${orders.updatedAt}`,
+      encounterId: sql`${orders.encounterId}`,
+      source: sql`'orders'`,
+    }))
+    .from(orders)
+    .innerJoin(patients, eq(orders.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(orders.patientId, patientId), isNull(orders.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
+
+/** Patient tasks remain visible whether open, completed or cancelled. */
+export function timelineTasksQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`${tasks.updatedAt}`,
+    key = keyOf('task', tasks.id);
+  const summary = sql`trim(
+    case ${tasks.status} when 'open' then 'باز' when 'done' then 'انجام‌شده' else 'لغوشده' end ||
+    case when coalesce(${tasks.notes}, '') <> '' then ' — ' || ${tasks.notes} else '' end ||
+    case when coalesce(${tasks.outcome}, '') <> '' then ' — ' || ${tasks.outcome} else '' end
+  )`;
+  return db
+    .select(fields('task', tasks.id, at, sql`${tasks.title}`, summary, {
+      recordedAt: sql`${tasks.updatedAt}`,
+      encounterId: sql`${tasks.encounterId}`,
+      source: sql`'tasks'`,
+    }))
+    .from(tasks)
+    .innerJoin(patients, eq(tasks.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(tasks.patientId, patientId), isNull(tasks.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
+
+/** Follow-up result receipt/review/decision is surfaced from its recorded current stage. */
+export function timelineFollowUpsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`${followUps.updatedAt}`,
+    key = keyOf('followup', followUps.id);
+  const summary = sql`trim(
+    case ${followUps.status} when 'pending' then 'باز' when 'done' then 'بسته‌شده' when 'missed' then 'انجام‌نشده' else 'لغوشده' end ||
+    case ${followUps.resultStage}
+      when 'received' then ' — نتیجه دریافت شد'
+      when 'reviewed' then ' — نتیجه مرور شد'
+      when 'actionTaken' then ' — اقدام ثبت شد'
+      when 'noActionNeeded' then ' — عدم نیاز به اقدام ثبت شد'
+      else '' end
+  )`;
+  return db
+    .select(fields('followup', followUps.id, at, sql`${followUps.reason}`, summary, {
+      recordedAt: sql`${followUps.updatedAt}`,
+      encounterId: sql`${followUps.encounterId}`,
+      source: sql`'follow_ups'`,
+    }))
+    .from(followUps)
+    .innerJoin(patients, eq(followUps.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(followUps.patientId, patientId), isNull(followUps.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
+
+/** Captures preserve the original capture time and remain visible after filing. */
+export function timelineCapturesQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`${captureInbox.capturedAt}`,
+    key = keyOf('capture', captureInbox.id);
+  const title = sql`case ${captureInbox.kind} when 'voice' then 'ثبت صوتی' when 'photo' then 'ثبت تصویری' else 'ثبت متنی' end`;
+  const summary = sql`coalesce(${captureInbox.text}, '') || case when ${captureInbox.filedAt} is null then ' — در صندوق ثبت سریع' else ' — مرتب‌شده' end`;
+  return db
+    .select(fields('capture', captureInbox.id, at, title, summary, {
+      recordedAt: sql`${captureInbox.createdAt}`,
+      source: sql`'capture_inbox'`,
+    }))
+    .from(captureInbox)
+    .innerJoin(patients, eq(captureInbox.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(captureInbox.patientId, patientId), isNull(captureInbox.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
+
+/** Attachments are first-class timeline events; a missing file is never hidden. */
+export function timelineMediaQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
+  const at = sql`coalesce(${attachments.capturedAt}, ${attachments.createdAt})`,
+    key = keyOf('media', attachments.id);
+  const title = sql`case ${attachments.kind}
+    when 'voice' then 'وویس'
+    when 'radiology' then 'تصویربرداری'
+    when 'lab_sheet' then 'برگهٔ آزمایش'
+    when 'document' then 'سند'
+    when 'video' then 'ویدئو'
+    when 'clinical_photo' then 'عکس بالینی'
+    else 'عکس' end`;
+  const summary = sql`case when ${attachments.isMissing} then 'فایل در دسترس نیست' else coalesce(nullif(${attachments.caption}, ''), nullif(${attachments.bodySite}, ''), ${attachments.mimeType}) end`;
+  return db
+    .select(fields('media', attachments.id, at, title, summary, {
+      recordedAt: sql`${attachments.createdAt}`,
+      encounterId: sql`case when ${attachments.entityType} = 'encounter' then ${attachments.entityId} else null end`,
+      source: sql`${attachments.entityType}`,
+    }))
+    .from(attachments)
+    .innerJoin(patients, eq(attachments.patientId, patients.id))
+    .where(and(enabledWhere(enabled), eq(attachments.patientId, patientId), isNull(attachments.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .orderBy(desc(at), asc(key))
+    .limit(pageLimit(enabled));
+}
 /** Only the panels actually on this page, and at most six short values per panel. */
 export function timelineLabPreviewQuery(patientId: string, panelIds: readonly string[]) {
   const ranked = db

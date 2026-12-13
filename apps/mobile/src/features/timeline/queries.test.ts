@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { eq } from 'drizzle-orm';
 
 import { tablesOf } from '@/db/query-tables';
-import { consultations, encounters, imagingStudies, labPanels, labValues, notes, patients } from '@/db/schema';
+import { attachments, captureInbox, consultations, encounters, followUps, imagingStudies, labPanels, labValues, notes, orders, patients, tasks, vitals } from '@/db/schema';
 import { createPatient } from '@/features/patients/queries';
 import { stamps } from '@/lib/ids';
 import { useTestDatabase } from '@/test/db-client';
@@ -10,12 +10,18 @@ import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 
 import { timelineCursor, timelinePage, TIMELINE_LAB_PREVIEW_SIZE, TIMELINE_PAGE_SIZE } from './logic';
 import {
+  timelineCapturesQuery,
   timelineConsultsQuery,
   timelineEncountersQuery,
+  timelineFollowUpsQuery,
   timelineImagingQuery,
   timelineLabPreviewQuery,
   timelineLabsQuery,
+  timelineMediaQuery,
   timelineNotesQuery,
+  timelineOrdersQuery,
+  timelineTasksQuery,
+  timelineVitalsQuery,
 } from './queries';
 
 jest.mock('@/db/client', () => jest.requireActual('@/test/db-client'));
@@ -35,6 +41,12 @@ const all = (cursor?: ReturnType<typeof timelineCursor>) =>
     ...timelineConsultsQuery(patientId, 'response', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'in', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'out', true, cursor).all(),
+    ...timelineVitalsQuery(patientId, true, cursor).all(),
+    ...timelineOrdersQuery(patientId, true, cursor).all(),
+    ...timelineTasksQuery(patientId, true, cursor).all(),
+    ...timelineFollowUpsQuery(patientId, true, cursor).all(),
+    ...timelineCapturesQuery(patientId, true, cursor).all(),
+    ...timelineMediaQuery(patientId, true, cursor).all(),
   ]);
 const note = (id: string, noteDate = at) => {
   t.db
@@ -219,6 +231,26 @@ describe('bounded clinical timeline', () => {
     expect(timelineNotesQuery(patientId, false).all()).toEqual([]);
     t.db.update(patients).set({ deletedAt: at }).where(eq(patients.id, patientId)).run();
     expect(all().items).toEqual([]);
+  });
+
+  it('adds vital, order, task, follow-up, capture and media events with source and encounter lineage', () => {
+    t.db.insert(encounters).values({ id: 'episode', patientId, kind: 'admission', admittedAt: at, ...stamps(at) }).run();
+    t.db.insert(vitals).values({ id: 'vital-row', patientId, encounterId: 'episode', measuredAt: new Date(at.getTime() - 5000), systolic: 120, diastolic: 80, heartRate: 70, spo2: 98, ...stamps(at) }).run();
+    t.db.insert(orders).values({ id: 'order-row', patientId, encounterId: 'episode', name: 'Synthetic order', dose: '5 mg', route: 'oral', frequency: 'daily', ...stamps(at) }).run();
+    t.db.insert(tasks).values({ id: 'task-row', patientId, encounterId: 'episode', title: 'Synthetic task', notes: 'Synthetic note', ...stamps(at) }).run();
+    t.db.insert(followUps).values({ id: 'followup-row', patientId, encounterId: 'episode', dueAt: new Date(at.getTime() + 86400000), reason: 'Synthetic result', channel: 'lab', resultStage: 'reviewed', ...stamps(at) }).run();
+    t.db.insert(captureInbox).values({ id: 'capture-row', patientId, kind: 'text', text: 'Synthetic capture', capturedAt: new Date(at.getTime() - 3000), ...stamps(at) }).run();
+    t.db.insert(attachments).values({ id: 'media-row', patientId, entityType: 'patient', entityId: patientId, kind: 'photo', relativePath: 'media/synthetic.jpg', caption: 'Synthetic image', capturedAt: new Date(at.getTime() - 2000), ...stamps(at) }).run();
+    const byKind = Object.fromEntries(all().items.map((item) => [item.kind, item]));
+    expect(Object.keys(byKind).sort()).toEqual(['capture', 'followup', 'media', 'order', 'task', 'vital']);
+    expect(byKind.vital).toMatchObject({ source: 'vitals', encounterId: 'episode', recordedAt: at, title: 'علائم حیاتی' });
+    expect(byKind.vital!.summary).toContain('120/80');
+    expect(byKind.order).toMatchObject({ source: 'orders', encounterId: 'episode', recordedAt: at, title: 'Synthetic order' });
+    expect(byKind.task).toMatchObject({ source: 'tasks', encounterId: 'episode', recordedAt: at, title: 'Synthetic task' });
+    expect(byKind.followup).toMatchObject({ source: 'follow_ups', encounterId: 'episode', recordedAt: at, title: 'Synthetic result' });
+    expect(byKind.followup!.summary).toContain('نتیجه مرور شد');
+    expect(byKind.capture).toMatchObject({ source: 'capture_inbox', recordedAt: at, title: 'ثبت متنی' });
+    expect(byKind.media).toMatchObject({ source: 'patient', recordedAt: at, title: 'عکس' });
   });
   it('reads SOAP content without adding separators for absent fields', () => {
     note('soap');

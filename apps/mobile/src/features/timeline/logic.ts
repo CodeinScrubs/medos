@@ -1,6 +1,6 @@
 import type { NoteType } from '@/db/schema';
 
-export type TimelineKind = 'encounter' | 'note' | 'lab' | 'imaging' | 'consult';
+export type TimelineKind = 'encounter' | 'note' | 'lab' | 'imaging' | 'consult' | 'vital' | 'order' | 'task' | 'followup' | 'capture' | 'media';
 export type TimelineFilter = TimelineKind | 'all';
 export type TimelineCursor = { at: number; id: string };
 export const TIMELINE_PAGE_SIZE = 40;
@@ -15,6 +15,12 @@ export type TimelineRow = {
   title: string | null;
   summary: string | null;
   noteType: NoteType | null;
+  /** Physical source table/entity for traceability. */
+  source?: string;
+  /** When the row was entered/recorded, distinct from its clinical event time. */
+  recordedAt?: Date | null;
+  /** Original encounter ownership; null means no encounter was recorded. */
+  encounterId?: string | null;
 };
 export type TimelineItem = Omit<TimelineRow, 'at'> & {
   at: Date;
