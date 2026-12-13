@@ -40,6 +40,11 @@ Backup key and setting failures now offer retry. No migration or archive
 format change. The last documented device checkpoint is
 [0.11.74](bedside-audit-0.11.73.md).
 
+PR [#51](https://github.com/CodeinScrubs/medos/pull/51) is a source candidate
+that expands the patient timeline to vitals, orders, tasks, follow-ups, quick
+captures and attachments, preserving event/recorded times and source lineage.
+Exact-head CI/CodeQL and native acceptance remain pending.
+
 ### Remaining work from [#21](https://github.com/CodeinScrubs/medos/issues/21)
 
 - Active shifts follow the live encounter. The original slot and handoff persist.
@@ -50,8 +55,11 @@ format change. The last documented device checkpoint is
   medication reconciliation are still open. See [result stages](validation-0.11.72.md).
 - Lab series use recorded contexts. Historical strict reference operators cannot
   be recovered from numeric endpoints. Review legacy limits against the report.
-- Timeline coverage remains partial. Structured pediatric estimates, growth
-  references and reversible audio editing need separate implementation and review.
+- Timeline candidate #51 adds vitals, orders, tasks, follow-ups, captures and
+  media with source/recorded-time metadata. Shift handoff timestamps, transfer
+  events and every historical result-stage transition remain open. Structured
+  pediatric estimates, growth references and reversible audio editing need
+  separate implementation and review.
 - Test the candidate on isolated Android data before release. Include transfer
   after review, provider loss, key access, interrupted writes, and restore on a
   second device. Automatic backup checks run on launch and foreground return.
