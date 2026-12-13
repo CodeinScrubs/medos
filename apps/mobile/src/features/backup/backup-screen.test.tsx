@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
-import { Text } from '@/components/ui';
+import { ErrorNotice } from '@/components/error-notice';
+import { Button, Text } from '@/components/ui';
 
 import { BackupScreen } from './backup-screen';
+import { hasBackupKey } from './keys';
+
+jest.mock('@/components/error-notice', () => ({ ErrorNotice: 'ErrorNotice' }));
 
 jest.mock('@/components/ui', () =>
   Object.fromEntries(
@@ -31,8 +35,13 @@ jest.mock('@/db/settings', () => ({
   defineSetting: (key: string, _schema: unknown, value: unknown) => ({ key, defaultValue: value }),
   writeSetting: jest.fn(),
 }));
+const mockRetry = jest.fn();
+let mockSettingsFailure = false;
 jest.mock('@/db/use-setting', () => ({
-  useSetting: (setting: { defaultValue: unknown }) => ({ loaded: true, value: setting.defaultValue }),
+  useSetting: (setting: { key: string; defaultValue: unknown }) =>
+    mockSettingsFailure && setting.key === 'backup.folderUri'
+      ? { loaded: false, error: new Error('Synthetic read failure'), retry: mockRetry }
+      : { loaded: true, value: setting.defaultValue },
 }));
 jest.mock('@/db/use-live', () => ({
   useLive: () => ({
@@ -50,15 +59,44 @@ jest.mock('@/db/use-live', () => ({
 }));
 jest.mock('./engine', () => ({ backupHistoryQuery: jest.fn(), openBackupFolder: () => null }));
 jest.mock('./keys', () => ({
-  hasBackupKey: async () => true,
+  hasBackupKey: jest.fn(async () => true),
   checkBackupPassphrase: jest.fn(),
   setBackupPassphrase: jest.fn(),
 }));
 jest.mock('@/theme', () => ({ useTheme: () => ({ colors: {}, radii: {}, spacing: {} }) }));
 let tree: ReactTestRenderer;
 afterEach(async () => {
+  mockSettingsFailure = false;
   await act(async () => tree?.unmount());
 });
+describe('backup read failures', () => {
+  it('offers retry instead of an endless spinner on settings failure', async () => {
+    mockSettingsFailure = true;
+    await act(async () => {
+      tree = create(<BackupScreen />);
+    });
+    const error = tree.root.findAllByType(ErrorNotice).find((n) => n.props.error)!;
+    expect(error.props.what).toBe('تنظیمات بکاپ');
+    error.props.onRetry();
+    expect(mockRetry).toHaveBeenCalledTimes(1);
+    expect(tree.root.findAllByType(Button).some((n) => n.props.label === 'بکاپ کامل الان')).toBe(false);
+  });
+
+  it('keeps restore available on key failure and recovers after retry', async () => {
+    jest.mocked(hasBackupKey).mockRejectedValueOnce(new Error('Synthetic key failure'));
+    await act(async () => {
+      tree = create(<BackupScreen />);
+    });
+    const error = tree.root.findAllByType(ErrorNotice).find((n) => n.props.error)!;
+    expect(error.props.what).toBe('کلید بکاپ');
+    const buttons = () => tree.root.findAllByType(Button).map((n) => n.props.label);
+    expect(buttons()).toContain('انتخاب فایل بکاپ');
+    expect(buttons()).not.toContain('بکاپ کامل الان');
+    await act(async () => error.props.onRetry());
+    expect(buttons()).toContain('بکاپ کامل الان');
+  });
+});
+
 describe('legacy backup failure display', () => {
   it('retains the failure row without rendering untrusted persisted text', async () => {
     await act(async () => {

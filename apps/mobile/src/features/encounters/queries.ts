@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import { auditInTransaction } from '@/db/audit';
 import { db, type Database, type DbTransaction } from '@/db/client';
@@ -15,6 +15,8 @@ import {
   orders,
   patients,
   places,
+  shiftPatients,
+  shifts,
   tasks,
   vitals,
   type Encounter,
@@ -168,6 +170,26 @@ export function openEncounterInTransaction(tx: DbTransaction, input: EncounterIn
       tx.update(patients)
         .set({ status: statusForEncounterKind(input.kind), ...touch(now) })
         .where(eq(patients.id, input.patientId))
+        .run();
+
+      // Seeing the patient before this admission cannot complete a new round.
+      // Keep the original membership, handoff and closed shifts intact.
+      tx.update(shiftPatients)
+        .set({ reviewedAt: null, ...touch(now) })
+        .where(
+          and(
+            eq(shiftPatients.patientId, input.patientId),
+            isNull(shiftPatients.deletedAt),
+            isNotNull(shiftPatients.reviewedAt),
+            inArray(
+              shiftPatients.shiftId,
+              tx
+                .select({ id: shifts.id })
+                .from(shifts)
+                .where(and(eq(shifts.isActive, true), isNull(shifts.deletedAt))),
+            ),
+          ),
+        )
         .run();
 
       // Ward and bed are searchable while the patient is in them.

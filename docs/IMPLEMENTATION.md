@@ -33,82 +33,28 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
-0.11.74/code 90 improves the existing allergy banner, elapsed-time labels and
-voice player. It also confirms removal of a legacy draft voice before editing
-the draft. No new schema migration or navigation entry. See the
-[bedside audit](bedside-audit-0.11.73.md) for the external patch review.
+0.11.75/code 91 is a source candidate. Opening an encounter resets the active
+shift review for that patient. Rounds reuse the patient snapshot, and a tie
+at the latest sample time keeps every flagged result available for review.
+Backup key and setting failures now offer retry. No migration or archive
+format change. The last documented device checkpoint is
+[0.11.74](bedside-audit-0.11.73.md).
 
-0.11.73/code 89 checks authenticated archive schema before replacing media or
-rows, corrects Jalali month shortcuts and shows consult requests and responses
-as separate events. Date-only admissions display their recorded day in the
-timeline. See [the independent Preview review](preview-review-0.11.51.md).
+### Remaining work from [#21](https://github.com/CodeinScrubs/medos/issues/21)
 
-0.11.72/code 88 adds explicit result follow-through to the existing follow-up
-card and discharge preview. Receipt, review and a recorded decision leave the
-follow-up open. Closure is a separate action. Migration 0033 adds one nullable
-column and preserves the status and outcome of existing follow-ups. The signed
-APK and Android 16 upgrade and discharge checks are in
-[validation-0.11.72.md](validation-0.11.72.md).
-
-0.11.71/code 87 uses real elapsed time for the chart axis and shows same-day
-collection clocks. The discharge preview lists the affected work and its
-known deadlines, and publication rejects changes to the shown rows. Automatic
-backup admission errors use the existing redacted diagnostics. The signed
-APK, emulator and A52s validation are in
-[validation-0.11.71.md](validation-0.11.71.md).
-That report includes the emulator-to-A52s archive recovery, a native rounds
-sweep and the remaining notification and live-upgrade boundaries.
-
-The 0.11.70/code 86 candidate uses the live episode for the shift card and
-rounds, and retains the episode captured at intake for shift history. An
-explicitly discharged patient leaves the active deck. Their outstanding
-patient tasks remain reachable from the existing shift task list. The chart
-and latest lab review use recorded specimen, panel, source lab, method, unit
-and reference range together. Unclassified gas results remain in the raw
-history. Migration 0032 adds two nullable metadata columns.
-The signed owner artifact and isolated physical A52s checks are recorded in
-[validation-0.11.70.md](validation-0.11.70.md).
-
-The 0.11.69/code 85 follow-up requires a successful discharge preview and
-compares the affected work inside the publication transaction. A new pending
-item, a failed read, or a retained preview cannot close the admission
-unnoticed. The inspected signed APK is in the owner's local `dist/` folder.
-The synthetic emulator upgrade, intake, cold draft recovery and discharge
-pass. See [validation-0.11.69.md](validation-0.11.69.md) for the exact
-source, package hashes and remaining device gates.
-
-The 0.11.68/code 84 candidate combines the calendar and ward intake changes in
-PRs 17–19 with an intake consistency fix. A batch retains every displayed
-candidate's admission and checks it against the full current census in one
-transaction. A new, discharged or readmitted patient invalidates the old choice.
-See [validation-0.11.68.md](validation-0.11.68.md) for current evidence and limits.
-
-Frozen 0.11.65/code 81 (`58642e8`, PR 16) retains its own signed APK, hosted
-CI and bounded emulator evidence. The current app checkpoint is .71 on
-GitHub's default branch.
-
-- Future imported DOB/invalid calculation clock cannot invent newborn age or
-  negative/NaN years. Stored identity remains unchanged; normal form rejection
-  already existed. Same-day unknown hour/manual fallback/leap boundaries remain.
-- The inherited .64 extension menu dismisses with Back and a verified
-  above-dialog tap. Original-choice Edit and unchanged-form Close work. The
-  header and filtered deck withhold unestablished age on the warm launch. The
-  separate cold launch repeats the header and menu checks.
-- Native .50-to-.65 in-place upgrade checks all53-to55 tables,41 original
-  patients/248 notes and34 exact media hashes. A separate42-patient synthetic
-  fixture and before/after cold archives check all55 tables with52 unchanged;
-  only enumerated backup/audit/startup receipts differ. No private data is pushed.
-- The owned read-only AVD is shut down normally; PID/serial are absent and both
-  base-image hashes match. System UI ANR, interrupted host work and failed probes
-  remain explicit; no app fatal was observed in the bounded accepted intervals.
-
-See [validation-0.11.65.md](validation-0.11.65.md) for exact hashes, independent
-oracles, failed attempts and limits; [validation-0.11.64.md](validation-0.11.64.md)
-attributes its inherited menu repair. Prior [.63 diagnostics and place recovery](validation-0.11.63.md),
-[.61 notes](validation-0.11.61.md), [.58 clinical recovery](validation-0.11.58.md),
-[.57 mixed-owner import](validation-0.11.57.md) and earlier reports retain their
-own source/artifact boundaries. Do not treat historical checkpoints as current
-pending work or re-run every old matrix for an unrelated edit.
+- Active shifts follow the live encounter. The original slot and handoff persist.
+  The snapshot is chart-wide. A visit checkmark does not track individual changes
+  since review or constitute a structured handoff.
+- Discharge checks the displayed work in the write transaction. Outstanding tasks
+  and results stay open. Explicit per-item disposition and home/discharge
+  medication reconciliation are still open. See [result stages](validation-0.11.72.md).
+- Lab series use recorded contexts. Historical strict reference operators cannot
+  be recovered from numeric endpoints. Review legacy limits against the report.
+- Timeline coverage remains partial. Structured pediatric estimates, growth
+  references and reversible audio editing need separate implementation and review.
+- Test the candidate on isolated Android data before release. Include transfer
+  after review, provider loss, key access, interrupted writes, and restore on a
+  second device. Automatic backup checks run on launch and foreground return.
 
 The private doctor/occasion recovery proposal is not integrated. Primary review
 finds incomplete retained completed-screen identity/action handling; prove and

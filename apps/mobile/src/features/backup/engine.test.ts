@@ -16,12 +16,19 @@ import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 import {
   chooseBackupFolder,
   createBackup,
+  markBackupDelivered,
   recoverInterruptedRestore,
   restoreBackup,
   runAutoBackupIfDue,
 } from './engine';
 import { hasBackupKey, loadBackupKey } from './keys';
-import { backupAutoEnabled, backupFolderUri, restoreInFlight, restoreMediaUnresolved } from './settings';
+import {
+  backupAutoEnabled,
+  backupFolderUri,
+  backupLastDelivery,
+  restoreInFlight,
+  restoreMediaUnresolved,
+} from './settings';
 
 jest.mock('@/db/client', () => jest.requireActual('@/test/db-client'));
 jest.mock('expo-file-system', () => jest.requireActual('@/test/mocks/memory-files'));
@@ -108,6 +115,19 @@ function restore(onProgress?: Parameters<typeof restoreBackup>[0]['onProgress'])
 const name = () => t.db.select({ name: patients.firstName }).from(patients).get()!.name;
 
 describe('backup orchestration (real archive/authentication and migrated SQLite; native files stood in)', () => {
+  it('binds confirmation to the shared snapshot time and original dataset', async () => {
+    const generation = datasetGeneration();
+    const result = await createBackup({ trigger: 'manual', includeMedia: true, copyToFolder: false });
+    expect(await readSetting(backupLastDelivery)).toBeNull();
+    await markBackupDelivered(result, generation);
+    expect(await readSetting(backupLastDelivery)).toEqual({
+      at: Date.parse(result.manifest.createdAt),
+      strength: 'confirmed',
+    });
+    await restore();
+    await expect(markBackupDelivered(result, generation)).rejects.toThrow();
+  });
+
   it('refuses an ordinary clinical write during unpacking instead of acknowledging data the import erases', async () => {
     let attempted: Promise<boolean> | undefined;
     await restore((progress) => {

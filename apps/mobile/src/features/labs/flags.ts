@@ -120,16 +120,16 @@ export function flagTone(flag: LabFlag | null | undefined): 'danger' | 'warning'
   }
 }
 
-/** "135–145", "< 1.2", "> 3.5" — Latin digits, since it sits next to clinical values. */
+/** "135–145", "≤ 1.2", "≥ 3.5" — Latin digits, since it sits next to clinical values. */
 export function formatRange(low: number | null | undefined, high: number | null | undefined): string {
   if (low != null && high != null) return `${low}–${high}`;
-  if (high != null) return `< ${high}`;
-  if (low != null) return `> ${low}`;
+  if (high != null) return `≤ ${high}`;
+  if (low != null) return `≥ ${low}`;
   return '';
 }
 
 /**
- * "135 - 145", "135–145", "<5", ">40", "-2 to +2" typed by hand -> a range.
+ * "135 - 145", "135–145", "≤5", "≥40", "-2 to +2" typed by hand -> a range.
  * Empty text means "no range"; anything unreadable, or a range whose low end
  * is above its high end, is null so the caller can ask again.
  */
@@ -137,12 +137,13 @@ export function parseRangeInput(raw: string): { low: number | null; high: number
   const s = toLatinDigits(raw).trim();
   if (!s) return { low: null, high: null };
 
-  const upper = /^(?:<=?|≤)\s*(\S+)$/.exec(s);
+  // A strict limit cannot be stored as an inclusive endpoint.
+  const upper = /^(?:<=|≤)\s*(\S+)$/.exec(s);
   if (upper) {
     const high = parseDecimal(upper[1]);
     return high == null ? null : { low: null, high };
   }
-  const lower = /^(?:>=?|≥)\s*(\S+)$/.exec(s);
+  const lower = /^(?:>=|≥)\s*(\S+)$/.exec(s);
   if (lower) {
     const low = parseDecimal(lower[1]);
     return low == null ? null : { low, high: null };

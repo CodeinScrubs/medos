@@ -164,19 +164,23 @@ const OUTSIDE_RANGE: readonly (LabValue['flag'] & string)[] = ['high', 'low', 'c
 export function labsToReview<T extends LatestRow>(
   rows: readonly T[],
 ): { rows: T[]; analytes: number; latestAt: Date | null } {
-  const newest = new Map<string, T>();
+  const newest = new Map<string, T[]>();
   for (const row of rows) {
     const key = labSeriesKey(row) ?? JSON.stringify([row.value.analyte.trim().toLowerCase(), row.panelId ?? null]);
     const seen = newest.get(key);
-    if (!seen || row.collectedAt.getTime() > seen.collectedAt.getTime()) newest.set(key, row);
+    // Collection time cannot break a tie. A normal row must never hide
+    // a flagged sibling just because SQLite returned it first.
+    const at = row.collectedAt.getTime();
+    if (!seen || at > seen[0]!.collectedAt.getTime()) newest.set(key, [row]);
+    else if (at === seen[0]!.collectedAt.getTime()) seen.push(row);
   }
-  const latest = [...newest.values()].sort((a, b) => b.collectedAt.getTime() - a.collectedAt.getTime());
+  const latest = [...newest.values()].flat().sort((a, b) => b.collectedAt.getTime() - a.collectedAt.getTime());
   const review = latest.filter(
     (r) =>
       (r.value.flag != null && OUTSIDE_RANGE.includes(r.value.flag)) ||
       (r.value.valueNum == null && isUnreadableNumber(r.value.value ?? '', false)),
   );
-  return { rows: review, analytes: latest.length, latestAt: latest[0]?.collectedAt ?? null };
+  return { rows: review, analytes: newest.size, latestAt: latest[0]?.collectedAt ?? null };
 }
 
 /**

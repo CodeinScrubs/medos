@@ -50,11 +50,11 @@ describe('the stored backup key', () => {
     expect((await loadBackupKey())?.key).toEqual(KEY);
   });
 
-  it('reports no key rather than a broken one', async () => {
-    expect(await loadBackupKey()).toBeNull();
+  it('distinguishes an empty store from an unreadable or incomplete key', async () => {
+    expect(await hasBackupKey()).toBe(false);
 
     seedSecureStore({ 'medos.backup.keyset': '{ not json' });
-    expect(await loadBackupKey()).toBeNull();
+    await expect(loadBackupKey()).rejects.toThrow('خواندن کلید بکاپ ممکن نشد.');
 
     // A key of the wrong length, or KDF parameters this app would never write.
     resetSecureStore();
@@ -66,7 +66,7 @@ describe('the stored backup key', () => {
         kdf: DEFAULT_KDF,
       }),
     });
-    expect(await loadBackupKey()).toBeNull();
+    await expect(loadBackupKey()).rejects.toThrow('خواندن کلید بکاپ ممکن نشد.');
 
     resetSecureStore();
     seedSecureStore({
@@ -77,12 +77,12 @@ describe('the stored backup key', () => {
         kdf: { log2N: 30, r: 8, p: 1, scheme: 1 },
       }),
     });
-    expect(await loadBackupKey()).toBeNull();
+    await expect(loadBackupKey()).rejects.toThrow('خواندن کلید بکاپ ممکن نشد.');
 
     // An incomplete legacy set is not a key either.
     resetSecureStore();
     seedSecureStore({ 'medos.backup.key': toBase64(KEY) });
-    expect(await loadBackupKey()).toBeNull();
-    expect(await hasBackupKey()).toBe(false);
+    await expect(loadBackupKey()).rejects.toThrow('خواندن کلید بکاپ ممکن نشد.');
+    await expect(hasBackupKey()).rejects.toThrow();
   });
 });

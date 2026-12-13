@@ -66,30 +66,29 @@ function decode({ key, salt, kdf }: { key: string; salt: string; kdf: KdfParams 
 }
 
 export async function loadBackupKey(): Promise<BackupKey | null> {
+  // Only an empty store means first setup. An unreadable record must never
+  // invite a replacement passphrase or silently fall back to an older key.
   try {
     const record = await SecureStore.getItemAsync(KEYSET_STORE);
-    if (record) {
-      const parsed = storedKeyset.parse(JSON.parse(record));
-      return decode(parsed);
+    if (record !== null) {
+      const loaded = decode(storedKeyset.parse(JSON.parse(record)));
+      if (!loaded) throw new Error();
+      return loaded;
     }
-  } catch {
-    return null;
-  }
 
-  // A key stored by an earlier build: read it, and move it into one record so
-  // the next write is atomic.
-  try {
     const [key, salt, kdf] = await Promise.all([
       SecureStore.getItemAsync(LEGACY_KEY_STORE),
       SecureStore.getItemAsync(LEGACY_SALT_STORE),
       SecureStore.getItemAsync(LEGACY_KDF_STORE),
     ]);
-    if (!key || !salt || !kdf) return null;
+    if (key === null && salt === null && kdf === null) return null;
+    if (!key || !salt || !kdf) throw new Error();
     const loaded = decode({ key, salt, kdf: storedKdf.parse(JSON.parse(kdf)) });
-    if (loaded) await storeBackupKey(loaded);
+    if (!loaded) throw new Error();
+    await storeBackupKey(loaded);
     return loaded;
   } catch {
-    return null;
+    throw new Error('خواندن کلید بکاپ ممکن نشد.');
   }
 }
 

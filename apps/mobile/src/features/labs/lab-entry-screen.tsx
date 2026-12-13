@@ -553,7 +553,7 @@ function LabEntry({
         busy={saving}
         visible={editingRange != null}
         title={`محدوده‌ی نرمال ${editingRange?.analyte ?? ''}`}
-        message="مثلاً ۱۳۵-۱۴۵ یا <5 یا >40. خالی بگذارید تا پرچم H/L نزند."
+        message="حدها شامل خود عدد هستند. مثلاً 135-145 یا ≤5 یا ≥40. برای حذف پرچم H/L خالی بگذارید."
         initialValue={editingRange ? formatRange(editingRange.refLow, editingRange.refHigh).replace('–', '-') : ''}
         value={rangeEditor?.text ?? ''}
         onChangeText={(text) =>
@@ -574,7 +574,7 @@ function LabEntry({
         onSubmit={(text) => {
           const parsed = parseRangeInput(text);
           if (!parsed) {
-            notify('محدوده خوانده نشد', 'به شکل ۱۳۵-۱۴۵ بنویسید.');
+            notify('محدوده خوانده نشد', 'فقط بازه یا حد شامل عدد پذیرفته می‌شود، مثلاً 135-145 یا ≤5 یا ≥40.');
             return;
           }
           if (editingRange)

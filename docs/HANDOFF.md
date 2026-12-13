@@ -33,6 +33,34 @@ wrong, never rewrite them to look better.
 
 ---
 
+## 2026-12-13 — Review rounds, lab summaries, backups and SDK updates
+
+**Agent:** GPT-6 via Codex
+**Commits:** 0.11.75/code 91 source candidate, no schema change.
+
+**Changed**
+- Reset active-shift review on new encounters in the admission transaction.
+  Reuse the read-only patient snapshot on rounds. Keep tied latest lab flags
+  and require inclusive reference endpoints. Measured values still allow bounds.
+- Separate unreadable backup keys from first setup. Retry failed reads, bind
+  share confirmation to the original snapshot, and rotate only matching archives.
+- Split tooling from runtime updates and check Expo's local SDK map in CI.
+  Update cross-spawn, node-forge, ws and terser within existing constraints.
+
+**Verified**
+- Baseline check passed 3,015 mobile tests and five workflow tests. Seven
+  regression cases failed on the old code. Updated lab, shift, snapshot and
+  backup suites passed, including the 40-patient simulation. One local round
+  setup timed out under concurrent load and passed in a serial retry.
+- See the PR checks for the full candidate run, migrations and Android bundle.
+
+**Not verified**
+- No signed APK, native device, real shift or second-device restore in this run.
+
+**Open threads**
+- See the [remaining audit work](IMPLEMENTATION.md) and #21. Review remaining
+  npm advisories with compatible upstream releases before changing SDK pins.
+
 ## 2026-11-29 — Verify clean 0.11.74 owner startup and review the proposed add-ons
 
 **Agent:** GPT-6 via Codex.

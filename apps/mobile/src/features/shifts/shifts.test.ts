@@ -75,6 +75,37 @@ describe('a shift', () => {
     expect(await activeShiftWorkspaceQuery()).toEqual([]);
   });
 
+  it('requires review of a new episode without changing the prior shift or handoff', async () => {
+    const first = await openEncounter({ patientId, kind: 'admission', ward: 'PICU' });
+    const previousShift = await startShift();
+    await setShiftPatientReviewed(await addPatientToShift(previousShift, patientId), true, first);
+    const shift = await startShift();
+    const id = await addPatientToShift(shift, patientId);
+    await updateShiftPatient(id, { handoffNote: 'Retain this note' });
+    await setShiftPatientReviewed(id, true, first);
+    const next = await openEncounter({ patientId, kind: 'admission', ward: 'Ward' });
+    expect((await activeShiftWorkspaceQuery())[0]).toMatchObject({
+      member: { id, reviewedAt: null, encounterId: first, handoffNote: 'Retain this note' },
+      encounter: { id: next },
+    });
+    expect((await shiftHistoryPatientsQuery(previousShift))[0]?.member.reviewedAt).toBeInstanceOf(Date);
+    await expect(setShiftPatientReviewed(id, true, first)).rejects.toThrow();
+    await setShiftPatientReviewed(id, true, next);
+    expect((await activeShiftWorkspaceQuery())[0]?.member?.reviewedAt).toBeInstanceOf(Date);
+  });
+
+  it('rolls back admission and review together if resetting the review fails', async () => {
+    const shift = await startShift();
+    const id = await addPatientToShift(shift, patientId);
+    await setShiftPatientReviewed(id, true, null);
+    t.sqlite.exec(
+      "CREATE TRIGGER reject_reset BEFORE UPDATE OF reviewed_at ON shift_patients BEGIN SELECT RAISE(ABORT, 'synthetic'); END;",
+    );
+    await expect(openEncounter({ patientId, kind: 'admission' })).rejects.toThrow();
+    expect(t.db.select().from(encounters).all()).toEqual([]);
+    expect((await activeShiftWorkspaceQuery())[0]?.member?.reviewedAt).toBeInstanceOf(Date);
+  });
+
   it('projects only the next open standing or current-episode task for this shift, without duplicate patients', async () => {
     const otherShift = await startShift();
     const shift = await startShift();

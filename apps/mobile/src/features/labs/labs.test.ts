@@ -104,8 +104,8 @@ describe('computeFlag', () => {
 describe('reference ranges', () => {
   it('formats ranges in Latin digits', () => {
     expect(formatRange(135, 145)).toBe('135–145');
-    expect(formatRange(null, 1.2)).toBe('< 1.2');
-    expect(formatRange(40, null)).toBe('> 40');
+    expect(formatRange(null, 1.2)).toBe('≤ 1.2');
+    expect(formatRange(40, null)).toBe('≥ 40');
     expect(formatRange(null, null)).toBe('');
   });
 
@@ -116,20 +116,25 @@ describe('reference ranges', () => {
     ['150,000 - 450,000', { low: 150000, high: 450000 }],
     ['-2 to +2', { low: -2, high: 2 }],
     ['۱۰ تا ۲۰', { low: 10, high: 20 }],
-    ['<5', { low: null, high: 5 }],
-    ['> 40', { low: 40, high: null }],
+    ['≤5', { low: null, high: 5 }],
+    ['<=5', { low: null, high: 5 }],
+    ['≥ 40', { low: 40, high: null }],
+    ['>= 40', { low: 40, high: null }],
     ['', { low: null, high: null }],
   ])('reads %j', (typed, range) => {
     expect(parseRangeInput(typed)).toEqual(range);
   });
 
-  it.each(['145-135', 'normal', '5-', '<abc', '1,5-2'])('refuses %j', (typed) => {
+  it.each(['<5', '>40', '145-135', 'normal', '5-', '<abc', '1,5-2'])('refuses %j', (typed) => {
     expect(parseRangeInput(typed)).toBeNull();
   });
 
   it('round-trips what it displays', () => {
     expect(parseRangeInput(formatRange(3.5, 5.1).replace('–', '-'))).toEqual({ low: 3.5, high: 5.1 });
     expect(parseRangeInput(formatRange(null, 1.2))).toEqual({ low: null, high: 1.2 });
+    expect(parseRangeInput(formatRange(40, null))).toEqual({ low: 40, high: null });
+    expect(computeFlag(1.2, null, 1.2)).toBe('normal');
+    expect(computeFlag(40, 40, null)).toBe('normal');
   });
 });
 
@@ -294,6 +299,26 @@ describe('labsToReview', () => {
     expect(result.rows.map((r) => `${r.value.analyte} ${r.value.value}`)).toEqual(['Cr 1.9', 'Na 128']);
     expect(result.analytes).toBe(3);
     expect(result.latestAt).toEqual(at(3));
+  });
+
+  it('keeps every flagged result tied for newest, regardless of query order', () => {
+    const normal = row('K', '4.2', 'normal', 3);
+    const high = row('K', '5.8', 'high', 3);
+    for (const tied of [
+      [normal, high],
+      [high, normal],
+    ]) {
+      const result = labsToReview([...tied, row('K', '5.9', 'high', 2)]);
+      expect(result.rows).toEqual([high]);
+      expect(result.analytes).toBe(1);
+      expect(labsToReview([...tied, row('K', '4.1', 'normal', 4)]).rows).toEqual([]);
+    }
+  });
+
+  it('keeps simultaneous flags from unclassified observations in the same report', () => {
+    const first = { ...row('pH', '7.1', 'low', 1), panelId: 'mixed' };
+    const second = { ...row('pH', '7.8', 'high', 1), panelId: 'mixed' };
+    expect(labsToReview([first, second]).rows).toEqual([first, second]);
   });
 
   it('shows a number it cannot read, and says nothing about a result without a range', () => {

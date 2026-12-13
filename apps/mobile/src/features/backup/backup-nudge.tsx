@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 
+import { ErrorNotice } from '@/components/error-notice';
 import { Button, Card, Column, Text } from '@/components/ui';
 import { useSetting } from '@/db/use-setting';
 import { useTheme } from '@/theme';
@@ -19,6 +20,7 @@ export function BackupNudge({ now }: { now: number }) {
   const router = useRouter();
   const { colors, spacing } = useTheme();
   const last = useSetting(backupLastSuccessAt);
+  if (last.error) return <ErrorNotice error={last.error} what="وضعیت بکاپ" onRetry={last.retry} />;
   if (!last.loaded) return null;
   const freshness = backupFreshness(last.value, now);
   if (freshness === 'fresh') return null;
@@ -34,11 +36,11 @@ export function BackupNudge({ now }: { now: number }) {
     >
       <Column gap="sm">
         <Text variant="subheading" color={never ? 'danger' : 'warning'}>
-          {never ? 'هنوز بکاپی گرفته نشده' : 'آخرین بکاپ چند روز پیش است'}
+          {never ? 'تحویل بکاپ روی این گوشی ثبت نشده' : 'زمان آخرین بکاپ را بررسی کنید'}
         </Text>
         <Text variant="caption" color="textMuted">
           {never
-            ? 'همه‌ی این اطلاعات فقط روی همین گوشی است. یک رمز و یک پوشه تعیین کنید تا بکاپ خودکار شروع شود.'
+            ? 'رمز و پوشهٔ بکاپ را بررسی کنید و یک نسخهٔ کامل بگیرید.'
             : 'بکاپ خودکار فقط وقتی اپ باز می‌شود اجرا می‌شود؛ یک بکاپ کامل همین حالا بگیرید.'}
         </Text>
         <Button

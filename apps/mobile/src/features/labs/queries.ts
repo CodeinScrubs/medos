@@ -76,7 +76,7 @@ export function patientLabValuesQuery(patientId: string) {
         eq(labPanels.patientId, patientId),
       ),
     )
-    .orderBy(desc(labPanels.collectedAt), asc(labValues.sortOrder));
+    .orderBy(desc(labPanels.collectedAt), asc(labPanels.id), asc(labValues.sortOrder), asc(labValues.id));
 }
 
 /** Raw analyte history, oldest first. The chart groups only matching recorded contexts. */

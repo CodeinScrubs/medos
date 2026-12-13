@@ -205,6 +205,12 @@ describe('accelerated 24-hour, 40-patient shift integration', () => {
       .find((row) => row.member?.id === prior.member.id)!;
     expect(liveMember.encounter?.id).toBe(newEncounter);
     expect(liveMember.nextTask?.id).toBe(laterTask);
+    expect(liveMember.member?.reviewedAt).toBeNull();
+    expect(
+      activeShiftWorkspaceQuery()
+        .all()
+        .filter((r) => r.member?.reviewedAt),
+    ).toHaveLength(39);
     expect(liveMember.member?.encounterId).toBe(prior.encounterId);
     expect(
       t.db

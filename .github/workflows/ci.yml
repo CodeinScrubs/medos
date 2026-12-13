@@ -1,7 +1,7 @@
 name: CI
 
 # Pushes to main and every pull request: the same checks `npm run check` runs locally,
-# plus two that only make sense on a clean machine.
+# plus checks that only make sense on a clean machine.
 
 on:
   push:
@@ -30,6 +30,11 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      # Compare installed packages with the SDK's bundled version map.
+      - name: Check Expo SDK compatibility
+        working-directory: apps/mobile
+        run: EXPO_OFFLINE=1 npx --no-install expo install --check
 
       - name: Typecheck, lint, formatting, tests
         run: npm run check
