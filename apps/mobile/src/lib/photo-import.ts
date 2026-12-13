@@ -27,7 +27,7 @@ const bodySchema = z
     assets: z.array(asset).min(1).max(20),
     /** All attempts remain owned/accounted for, including failed partial copies. */
     paths: z.array(z.string()),
-    fingerprints: z.record(fingerprint.nullable()),
+    fingerprints: z.record(z.string(), fingerprint.nullable()),
   })
   .strict();
 
