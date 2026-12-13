@@ -36,12 +36,6 @@ jobs:
         working-directory: apps/mobile
         run: EXPO_OFFLINE=1 npx --no-install expo install --check
 
-      # Temporary formatter preview; remove before merge.
-      - name: Preview exact Prettier output for tooling-upgrade files
-        run: |
-          npx --no-install prettier --write apps/mobile/src/features/followups/follow-up-form-screen.tsx apps/mobile/src/features/kardex/order-form-screen.tsx apps/mobile/src/features/notes/note-editor-screen.tsx apps/mobile/src/lib/error-diagnostic.ts
-          git diff -- apps/mobile/src/features/followups/follow-up-form-screen.tsx apps/mobile/src/features/kardex/order-form-screen.tsx apps/mobile/src/features/notes/note-editor-screen.tsx apps/mobile/src/lib/error-diagnostic.ts
-
       - name: Typecheck, lint, formatting, tests
         run: npm run check
 
