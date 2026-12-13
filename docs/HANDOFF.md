@@ -52,10 +52,12 @@
 
 **Verified**
 - Clean install, TypeScript, offline Expo SDK check and five workflow tests.
+  The SDK 57 CLI patch removes the remaining Zod 3 dependency. npm audit
+  reports 0 critical, 3 high and 38 moderate, including the router chain.
   Check the integration PR for the full mobile suite and Android JS export.
 
 **Not verified**
-- Native Android or real archives. Tooling still pulls in its own Zod 3.
+- Native Android or real archives. No forced router major upgrade.
 
 ---
 What each session did, in its own words. **Newest entry first.** Every session adds one
