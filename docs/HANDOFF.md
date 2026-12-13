@@ -17,7 +17,9 @@
 **Verified**
 - Main 0.11.75 source passed exact-head hosted CI, migration/schema checks,
   Android JS bundle and CodeQL before this candidate was started.
-- Candidate #51's latest exact-head CI and CodeQL are running; no pass is claimed yet.
+- Typecheck and lint passed on the candidate before the formatting cleanup.
+  The latest formatting-only commit requires a fresh exact-head CI/CodeQL run;
+  no complete pass is claimed yet.
 
 **Not verified**
 - No native Android device, full event taxonomy, live owner data or clinical shift.
