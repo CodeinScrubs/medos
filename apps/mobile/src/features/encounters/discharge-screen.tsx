@@ -186,13 +186,14 @@ function DischargeForm({
                             options={options}
                             value={decision?.action ?? null}
                             onChange={(action) => {
-                              if (!action) return;
                               const next: DischargeWorkDecision[] = workDecisions.filter(
                                 (entry) => !(entry.kind === item.kind && entry.id === item.id),
                               );
-                              next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
+                              if (action)
+                                next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
                               change({ workDecisions: next });
                             }}
+                            allowDeselect
                             disabled={locked}
                             layout="wrap"
                             hint={
