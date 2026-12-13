@@ -15,11 +15,11 @@ import { formatJalaliDateTime } from '@/lib/jalali';
 import { joinLabels } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
-import { encounterFormDisplayDate, type DischargeFormFields } from './form-draft';
+import { encounterFormDisplayDate, type DischargeFormFields, type DischargeWorkDecision } from './form-draft';
 import { EncounterFormDraftGate } from './form-draft-gate';
 import { EncounterFormDraftNotice } from './form-draft-notice';
 import { DISCHARGE_TYPE_LABELS } from './labels';
-import { dischargeWorkQuery, type DischargeWork, type DischargeWorkDecision } from './queries';
+import { dischargeWorkQuery, type DischargeWork } from './queries';
 import { useEncounterFormDraft, type EncounterFormSeed } from './use-form-draft';
 
 type DischargeType = NonNullable<Encounter['dischargeType']>;
