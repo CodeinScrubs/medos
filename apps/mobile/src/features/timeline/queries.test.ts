@@ -285,11 +285,13 @@ describe('bounded clinical timeline', () => {
     expect(byKind.followup!.summary).toContain('نتیجه مرور شد');
     expect(byKind.capture).toMatchObject({
       source: 'capture_inbox',
+      origin: 'text',
       recordedAt: at,
       title: 'ثبت متنی',
     });
     expect(byKind.media).toMatchObject({
-      source: 'patient',
+      source: 'attachments',
+      origin: 'patient',
       recordedAt: at,
       title: 'عکس',
     });
@@ -302,6 +304,15 @@ describe('bounded clinical timeline', () => {
       .where(eq(notes.id, 'soap'))
       .run();
     expect(timelineNotesQuery(patientId).all()[0]!.summary).toBe('  Finding   — Plan');
+  });
+
+  it('flags an invalid recorded timestamp without dropping an otherwise valid event', () => {
+    note('recorded-time');
+    const valid = timelineNotesQuery(patientId).all()[0]!;
+    const page = timelinePage([{ ...valid, recordedAt: new Date(NaN) }]);
+    expect(page.invalidDates).toBe(1);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]!.recordedAt).toBeNull();
   });
   it('exposes invalid persisted dates without crashing or claiming a complete empty history', () => {
     note('valid');

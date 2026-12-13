@@ -28,6 +28,8 @@ export type TimelineRow = {
   noteType: NoteType | null;
   /** Physical source table/entity for traceability. */
   source?: string;
+  /** Secondary origin such as manual entry, import type or owning entity. */
+  origin?: string | null;
   /** When the row was entered/recorded, distinct from its clinical event time. */
   recordedAt?: Date | null;
   /** Original encounter ownership; null means no encounter was recorded. */

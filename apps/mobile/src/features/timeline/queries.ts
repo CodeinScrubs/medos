@@ -40,7 +40,16 @@ function fields(
     recordedAt = at,
     encounterId = sql`NULL`,
     source = sql`${kind}`,
-  }: { suffix?: string; type?: SQL; timeKnown?: SQL; recordedAt?: SQL; encounterId?: SQL; source?: SQL } = {},
+    origin = sql`NULL`,
+  }: {
+    suffix?: string;
+    type?: SQL;
+    timeKnown?: SQL;
+    recordedAt?: SQL;
+    encounterId?: SQL;
+    source?: SQL;
+    origin?: SQL;
+  } = {},
 ) {
   return {
     id: keyOf(kind, id, suffix),
@@ -51,6 +60,7 @@ function fields(
     recordedAt: sql<Date | null>`${recordedAt}`.mapWith(timestamp),
     encounterId: sql<string | null>`${encounterId}`,
     source: sql<string>`${source}`,
+    origin: sql<string | null>`${origin}`,
     title: short(title, 128),
     summary: short(summary, 320),
     noteType: sql<NoteType | null>`${type}`,
@@ -118,7 +128,8 @@ export function timelineLabsQuery(patientId: string, enabled = true, cursor?: Ti
         {
           recordedAt: sql`${labPanels.createdAt}`,
           encounterId: sql`${labPanels.encounterId}`,
-          source: sql`${labPanels.source}`,
+          source: sql`'lab_panels'`,
+          origin: sql`${labPanels.source}`,
         },
       ),
     )
@@ -262,14 +273,15 @@ export function timelineEncountersQuery(
 export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
   const at = sql`${vitals.measuredAt}`,
     key = keyOf('vital', vitals.id);
-  const summary = sql`trim(
+  const summary = sql`substr(
     case when ${vitals.systolic} is not null and ${vitals.diastolic} is not null
-      then cast(${vitals.systolic} as text) || '/' || cast(${vitals.diastolic} as text) else '' end ||
-    case when ${vitals.heartRate} is not null then ' · HR ' || cast(${vitals.heartRate} as text) else '' end ||
-    case when ${vitals.respRate} is not null then ' · RR ' || cast(${vitals.respRate} as text) else '' end ||
-    case when ${vitals.temperature} is not null then ' · T ' || cast(${vitals.temperature} as text) else '' end ||
-    case when ${vitals.spo2} is not null then ' · SpO₂ ' || cast(${vitals.spo2} as text) || '%' else '' end ||
-    case when ${vitals.bloodSugar} is not null then ' · BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end
+      then ' — ' || cast(${vitals.systolic} as text) || '/' || cast(${vitals.diastolic} as text) else '' end ||
+    case when ${vitals.heartRate} is not null then ' — HR ' || cast(${vitals.heartRate} as text) else '' end ||
+    case when ${vitals.respRate} is not null then ' — RR ' || cast(${vitals.respRate} as text) else '' end ||
+    case when ${vitals.temperature} is not null then ' — T ' || cast(${vitals.temperature} as text) else '' end ||
+    case when ${vitals.spo2} is not null then ' — SpO₂ ' || cast(${vitals.spo2} as text) || '%' else '' end ||
+    case when ${vitals.bloodSugar} is not null then ' — BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end,
+    4
   )`;
   return db
     .select(
@@ -406,6 +418,7 @@ export function timelineCapturesQuery(patientId: string, enabled = true, cursor?
       fields('capture', captureInbox.id, at, title, summary, {
       recordedAt: sql`${captureInbox.createdAt}`,
       source: sql`'capture_inbox'`,
+      origin: sql`${captureInbox.kind}`,
       }),
     )
     .from(captureInbox)
@@ -441,7 +454,8 @@ export function timelineMediaQuery(patientId: string, enabled = true, cursor?: T
       fields('media', attachments.id, at, title, summary, {
       recordedAt: sql`${attachments.createdAt}`,
       encounterId: sql`case when ${attachments.entityType} = 'encounter' then ${attachments.entityId} else null end`,
-      source: sql`${attachments.entityType}`,
+      source: sql`'attachments'`,
+      origin: sql`${attachments.entityType}`,
       }),
     )
     .from(attachments)
