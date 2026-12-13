@@ -3,7 +3,7 @@
 ## 2026-12-13 — Expand the patient timeline with source and encounter provenance
 
 **Agent:** GPT-6 via Codex
-**Commits:** `1abecdcb`, `d69e7d07`, `2e579ad0` on `codex/timeline-source-coverage`; PR #51.
+**Commits:** `1abecdcb`, `d69e7d07`, `2e579ad0`, `30b1868f` on `codex/timeline-source-coverage`; PR #51.
 
 **Changed**
 - Add bounded patient timeline sources for vitals, orders, tasks, follow-ups,
@@ -17,9 +17,11 @@
 **Verified**
 - Main 0.11.75 source passed exact-head hosted CI, migration/schema checks,
   Android JS bundle and CodeQL before this candidate was started.
-- Typecheck and lint passed on the candidate before the formatting cleanup.
-  The latest formatting-only commit requires a fresh exact-head CI/CodeQL run;
-  no complete pass is claimed yet.
+- A formatter-preview run passed TypeScript, lint, all 3,031 mobile tests,
+  five workflow tests, migration/schema checks and Android JS bundle after
+  Prettier corrected two small formatting differences. That run used Jest 29.
+- The branch now matches main's Jest 30 lockfile and removes the temporary
+  formatter-preview workflow step. Exact-head CI/CodeQL for `30b1868f` is pending.
 
 **Not verified**
 - No native Android device, full event taxonomy, live owner data or clinical shift.
