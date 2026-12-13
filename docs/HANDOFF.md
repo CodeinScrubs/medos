@@ -1,5 +1,31 @@
 # Handoff log
 
+## 2026-12-14 — Require review of the current discharge work
+
+**Agent:** GPT-6 via Codex
+**PR:** #52, part of #21
+
+**Changed**
+- Require a choice per active or held order, open task, unanswered consult and
+  pending follow-up. Bind each choice to the reviewed data across reloads.
+  Recheck it in the discharge transaction, then reconcile reminders after commit.
+- Keep the draft on conflict. Preserve prior drafts without choices. A dated
+  task can become a patient follow-up with the same deadline and priority.
+  No schema or backup format change. Remove the temporary CI formatter step.
+
+**Verified**
+- Baseline main passed npm run check (3,031 mobile and five workflow tests).
+  Five focused suites passed 126 tests including same-timestamp corrections,
+  rapid selections, stale callbacks, saved choices and transaction rollback.
+  See PR checks for integrated results.
+
+**Not verified**
+- No device, native notification delivery, real data or clinical acceptance.
+  Home medications and discharge prescriptions still need separate review.
+  The timeline in #51 passed CI and merged. Other open items remain in #21.
+
+---
+
 ## 2026-12-13 — Expand the patient timeline with source and encounter provenance
 
 **Agent:** GPT-6 via Codex

@@ -36,13 +36,6 @@ jobs:
         working-directory: apps/mobile
         run: EXPO_OFFLINE=1 npx --no-install expo install --check
 
-      # Temporary formatter preview; remove after copying the exact output.
-      - name: Preview exact Prettier output for discharge files
-        working-directory: apps/mobile
-        run: |
-          npx --no-install prettier --write src/features/encounters/form-draft.test.tsx src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts src/features/encounters/discharge-screen.tsx src/features/patients/clinical-history.test.ts src/features/shifts/shift-deck.test.tsx src/features/records.test.ts
-          git diff -- src/features/encounters/form-draft.test.tsx src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts src/features/encounters/discharge-screen.tsx src/features/patients/clinical-history.test.ts src/features/shifts/shift-deck.test.tsx src/features/records.test.ts
-
       - name: Typecheck, lint, formatting, tests
         run: npm run check
 

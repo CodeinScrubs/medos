@@ -25,6 +25,7 @@ import {
 import { reconcileFollowUpReminder } from '@/features/followups/reminder-queries';
 import { refreshPatientSearchText } from '@/features/patients/search-index';
 import { reconcileTaskReminder } from '@/features/tasks/reminder-queries';
+import { formBasis } from '@/lib/form-document';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
 import type { DischargeWorkDecision } from './form-draft';
@@ -252,7 +253,7 @@ export type DischargeInput = {
   outcomeNotes?: string | null;
   /** What the patient becomes afterwards: usually discharged, or still followed. */
   nextStatus: PatientStatus;
-  /** Explicit disposition for every open task, consult and follow-up in the preview. */
+  /** Explicit disposition for every active/held order, open task, consult and follow-up in the preview. */
   workDecisions?: readonly DischargeWorkDecision[];
 };
 
@@ -275,7 +276,11 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
       id: orders.id,
       encounterId: orders.encounterId,
       title: orders.name,
-      detail: sql<string | null>`null`,
+      detail: sql<string | null>`nullif(trim(
+        coalesce(${orders.dose} || ' ', '') || coalesce(${orders.route} || ' ', '') ||
+        coalesce(${orders.frequency} || ' ', '') || coalesce(${orders.rate} || ' ', '') ||
+        case when ${orders.isPrn} then 'PRN ' || coalesce(${orders.prnCondition}, '') else '' end
+      ), '')`,
       status: sql<string>`${orders.status}`,
       dueAt: sql`null`.mapWith((milliseconds: number): Date | null => new Date(milliseconds)),
       changedAt: orders.updatedAt,
@@ -354,10 +359,15 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
 
 export type DischargeWork = Awaited<ReturnType<typeof dischargeWorkQuery>>[number];
 
+// A live refresh can keep the same ID while changing a deadline or result stage.
+export function dischargeDecision(item: DischargeWork, action: DischargeWorkDecision['action']): DischargeWorkDecision {
+  return { kind: item.kind, id: item.id, basis: formBasis(item), action };
+}
+
 export type DischargeWorkEffects = { taskIds: string[]; followUpIds: string[] };
 
 /**
- * Resolve every outstanding non-order item in the same transaction as discharge.
+ * Resolve every outstanding item in the same transaction as discharge.
  * `keep` preserves its original episode link; `handoff` detaches it to the
  * patient-level list; `cancel` closes it explicitly; a dated task may instead
  * become a patient-level follow-up while retaining its original deadline.
@@ -369,24 +379,32 @@ function applyDischargeWorkDecisions(
   decisions: readonly DischargeWorkDecision[],
   dischargedAt: Date,
   now: Date,
+  shownWork?: readonly DischargeWork[],
 ): DischargeWorkEffects {
   const work = dischargeWorkQuery(patientId, encounterId, tx).all();
-  const actionable = work;
-  const current = new Map(actionable.map((item) => [`${item.kind}:${item.id}`, item]));
+  const current = new Map(work.map((item) => [`${item.kind}:${item.id}`, item]));
+  if (shownWork) {
+    const shown = new Set(shownWork.map(formBasis));
+    if (shown.size !== work.length || work.some((item) => !shown.has(formBasis(item))))
+      throw new Error('کارهای باز تغییر کرده‌اند. فهرست تازه را مرور کنید و دوباره ثبت کنید.');
+  }
   const selected = new Map<string, DischargeWorkDecision>();
   for (const decision of decisions) {
     const key = `${decision.kind}:${decision.id}`;
     // Old saved choices for items that have since disappeared are harmless;
     // only choices for the current transactional preview can cause a write.
-    if (!current.has(key)) continue;
+    const item = current.get(key);
+    if (!item) continue;
+    if (decision.basis !== formBasis(item))
+      throw new Error('کارهای باز تغییر کرده‌اند. تصمیم این مورد را دوباره بررسی کنید.');
     if (selected.has(key)) throw new Error('برای یک کار بیش از یک تصمیم ثبت شده است.');
     selected.set(key, decision);
   }
-  if (selected.size !== actionable.length || actionable.some((item) => !selected.has(`${item.kind}:${item.id}`)))
+  if (selected.size !== work.length)
     throw new Error('برای هر دستور بستری، کار باز، پیگیری و کانسالت یک تصمیم لازم است.');
 
   const effects: DischargeWorkEffects = { taskIds: [], followUpIds: [] };
-  for (const item of actionable) {
+  for (const item of work) {
     const decision = selected.get(`${item.kind}:${item.id}`)!;
     if (item.kind === 'order') {
       if (decision.action !== 'end') throw new Error('برای هر دستور بستری، پایان با ترخیص را صریحاً تأیید کنید.');
@@ -439,7 +457,8 @@ function applyDischargeWorkDecisions(
           const followUpId = newId();
           createdFollowUpId = followUpId;
           withClinicalHistory(tx, 'followup', followUpId, now, () =>
-            tx.insert(followUps)
+            tx
+              .insert(followUps)
               .values({
                 id: followUpId,
                 ...stamps(now),
@@ -541,7 +560,11 @@ function applyDischargeWorkDecisions(
     auditInTransaction(
       tx,
       'encounter.workDisposition',
-      { entityType: item.kind, entityId: item.id, detail: { action: decision.action, encounterId } },
+      {
+        entityType: item.kind === 'followup' ? 'followUp' : item.kind,
+        entityId: item.id,
+        detail: { action: decision.action, encounterId },
+      },
       now,
     );
   }
@@ -566,6 +589,7 @@ export function dischargeEncounterInTransaction(
   id: string,
   input: DischargeInput,
   now: Date,
+  shownWork?: readonly DischargeWork[],
 ): DischargeWorkEffects {
   if (!Number.isFinite(input.dischargedAt.getTime())) throw new Error('تاریخ ترخیص معتبر نیست.');
   const current = requireEncounter(tx, id);
@@ -583,6 +607,7 @@ export function dischargeEncounterInTransaction(
     input.workDecisions ?? [],
     input.dischargedAt,
     now,
+    shownWork,
   );
   withClinicalHistory(tx, 'encounter', id, now, () => {
     tx.update(encounters)

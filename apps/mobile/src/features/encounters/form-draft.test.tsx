@@ -9,7 +9,7 @@ import { Button, ChipSelect, Input } from '@/components/ui';
 import { encounterFormDrafts, encounters } from '@/db/schema';
 import { createOrder } from '@/features/kardex/queries';
 import { createPatient } from '@/features/patients/queries';
-import { createTask } from '@/features/tasks/queries';
+import { createTask, updateTask } from '@/features/tasks/queries';
 import { DatasetBusyError, DatasetChangedError } from '@/lib/dataset-write';
 import { databaseRows, replacementFailure, snapshotDataset } from '@/test/dataset-snapshot';
 import { useTestDatabase } from '@/test/db-client';
@@ -180,7 +180,11 @@ describe('episode draft editor handlers', () => {
     await mount();
     await type('خلاصه‌ی نتیجه', 'Synthetic draft before new task');
     const save = button('ثبت ترخیص').props.onPress;
-    await createTask({ patientId: mockPatientId, encounterId: mockEncounterId, title: 'Synthetic outstanding result' });
+    const task = await createTask({
+      patientId: mockPatientId,
+      encounterId: mockEncounterId,
+      title: 'Synthetic outstanding result',
+    });
     await createOrder({ patientId: mockPatientId, kind: 'drug', name: 'Synthetic current order' });
     await act(async () => {
       save();
@@ -205,6 +209,37 @@ describe('episode draft editor handlers', () => {
     await act(async () => {
       decision.props.onChange('keep');
       orderDecision.props.onChange('end');
+      await settle();
+    });
+    expect(button('ثبت ترخیص').props.disabled).toBe(false);
+    const previous = decision.props.onChange;
+    await act(async () => {
+      await updateTask(task, { title: 'Synthetic changed result' });
+      mockListeners.forEach((listener) => listener({ tableName: 'tasks' }));
+      jest.advanceTimersByTime(80);
+      await settle();
+    });
+    const changed = tree!.root
+      .findAllByType(ChipSelect)
+      .find((node) => node.props.label === 'تصمیم برای Synthetic changed result')!;
+    expect(changed.props.value).toBeNull();
+    await act(async () => {
+      previous('cancel');
+      await settle();
+    });
+    expect(button('ثبت ترخیص').props.disabled).toBe(true);
+    await act(async () => {
+      changed.props.onChange('keep');
+      await settle();
+    });
+    expect(button('ثبت ترخیص').props.disabled).toBe(false);
+    await act(async () => {
+      changed.props.onChange(null);
+      await settle();
+    });
+    expect(button('ثبت ترخیص').props.disabled).toBe(true);
+    await act(async () => {
+      changed.props.onChange('keep');
       await settle();
     });
     expect(button('ثبت ترخیص').props.disabled).toBe(false);

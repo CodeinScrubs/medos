@@ -40,22 +40,23 @@ Backup key and setting failures now offer retry. No migration or archive
 format change. The last documented device checkpoint is
 [0.11.74](bedside-audit-0.11.73.md).
 
-PR [#51](https://github.com/CodeinScrubs/medos/pull/51) is a source candidate
-that expands the patient timeline to vitals, orders, tasks, follow-ups, quick
-captures and attachments, preserving event/recorded times and source lineage.
-Exact-head CI/CodeQL and native acceptance remain pending.
+[#51](https://github.com/CodeinScrubs/medos/pull/51) expanded the patient
+timeline with source and encounter lineage. CI and CodeQL passed. Native
+acceptance remains pending.
 
 ### Remaining work from [#21](https://github.com/CodeinScrubs/medos/issues/21)
 
 - Active shifts follow the live encounter. The original slot and handoff persist.
   The snapshot is chart-wide. A visit checkmark does not track individual changes
   since review or constitute a structured handoff.
-- Discharge checks the displayed work in the write transaction. Outstanding tasks
-  and results stay open. Explicit per-item disposition and home/discharge
-  medication reconciliation are still open. See [result stages](validation-0.11.72.md).
+- [#52](https://github.com/CodeinScrubs/medos/pull/52) requires explicit
+  decisions for outstanding work at discharge and rechecks the preview before
+  writing. A change to a reviewed item requires a fresh choice. Ending an
+  inpatient order does not reconcile home or discharge medication.
+  See [result stages](validation-0.11.72.md).
 - Lab series use recorded contexts. Historical strict reference operators cannot
   be recovered from numeric endpoints. Review legacy limits against the report.
-- Timeline candidate #51 adds vitals, orders, tasks, follow-ups, captures and
+- The timeline includes vitals, orders, tasks, follow-ups, captures and
   media with source/recorded-time metadata. Shift handoff timestamps, transfer
   events and every historical result-stage transition remain open. Structured
   pediatric estimates, growth references and reversible audio editing need

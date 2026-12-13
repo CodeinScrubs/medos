@@ -5,7 +5,12 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ErrorNotice } from '@/components/error-notice';
 import { Button, IconButton, Input, Text } from '@/components/ui';
 import { shiftPatients } from '@/db/schema';
-import { dischargeEncounter, dischargeWorkQuery, openEncounter } from '@/features/encounters/queries';
+import {
+  dischargeDecision,
+  dischargeEncounter,
+  dischargeWorkQuery,
+  openEncounter,
+} from '@/features/encounters/queries';
 import { createPatient } from '@/features/patients/queries';
 import { createTask, setTaskStatus } from '@/features/tasks/queries';
 import { fromJalali } from '@/lib/jalali';
@@ -186,11 +191,7 @@ describe('40-patient deck with real reads, autosave and write admission', () => 
       dischargedAt: new Date(mockClock),
       dischargeType: 'improved',
       nextStatus: 'followup',
-      workDecisions: work.map((item) => ({
-        kind: item.kind,
-        id: item.id,
-        action: item.kind === 'order' ? ('end' as const) : ('keep' as const),
-      })),
+      workDecisions: work.map((item) => dischargeDecision(item, item.kind === 'order' ? 'end' : 'keep')),
     });
     await refresh('encounters');
     expect(textNodes().some((n) => n.props.children === 'Synthetic Patient 1')).toBe(false);

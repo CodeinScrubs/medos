@@ -13,6 +13,7 @@ const dischargeWorkDecision = z
   .object({
     kind: z.enum(['order', 'task', 'consult', 'followup']),
     id: z.string().min(1),
+    basis: z.string().min(1),
     action: z.enum(['keep', 'handoff', 'cancel', 'convert', 'end']),
   })
   .strict();
