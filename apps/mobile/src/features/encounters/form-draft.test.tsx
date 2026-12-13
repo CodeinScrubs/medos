@@ -181,7 +181,7 @@ describe('episode draft editor handlers', () => {
     await type('خلاصه‌ی نتیجه', 'Synthetic draft before new task');
     const save = button('ثبت ترخیص').props.onPress;
     await createTask({ patientId: mockPatientId, encounterId: mockEncounterId, title: 'Synthetic outstanding result' });
-    await createOrder({ patientId: mockPatientId, encounterId: mockEncounterId, kind: 'drug', name: 'Synthetic current order' });
+    await createOrder({ patientId: mockPatientId, kind: 'drug', name: 'Synthetic current order' });
     await act(async () => {
       save();
       await settle();
