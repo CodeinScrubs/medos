@@ -62,7 +62,12 @@ describe('encounters', () => {
       const beforePatient = t.db.select().from(patients).where(eq(patients.id, otherPatient)).get();
       const dischargedAt = new Date('2025-01-02T12:00:00.123Z');
 
-      await dischargeEncounter(encounterId, { dischargedAt, dischargeType: 'improved', nextStatus: 'discharged' });
+      await dischargeEncounter(encounterId, {
+        dischargedAt,
+        dischargeType: 'improved',
+        nextStatus: 'discharged',
+        workDecisions: [{ kind: 'order', id: ownOrder, action: 'end' }],
+      });
 
       expect(t.db.select().from(orders).where(eq(orders.id, 'synthetic-foreign-order')).get()).toEqual(beforeOrder);
       expect(t.db.select().from(patients).where(eq(patients.id, otherPatient)).get()).toEqual(beforePatient);
