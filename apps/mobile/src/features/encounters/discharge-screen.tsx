@@ -186,11 +186,12 @@ function DischargeForm({
                             options={options}
                             value={decision?.action ?? null}
                             onChange={(action) => {
-                              const next: DischargeWorkDecision[] = workDecisions.filter(
+                              const next: DischargeWorkDecision[] = workDecisionsRef.current.filter(
                                 (entry) => !(entry.kind === item.kind && entry.id === item.id),
                               );
                               if (action)
                                 next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
+                              workDecisionsRef.current = next;
                               change({ workDecisions: next });
                             }}
                             allowDeselect

@@ -253,7 +253,15 @@ describe('ordinary clinical mutations and permanent exact history', () => {
       dischargeEncounterInTransaction(
         tx,
         episode,
-        { dischargedAt: discharge, dischargeType: 'improved', nextStatus: 'followup' },
+        {
+          dischargedAt: discharge,
+          dischargeType: 'improved',
+          nextStatus: 'followup',
+          workDecisions: [
+            { kind: 'order', id: running, action: 'end' },
+            { kind: 'order', id: held, action: 'end' },
+          ],
+        },
         discharge,
       ),
     );

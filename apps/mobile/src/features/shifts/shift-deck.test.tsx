@@ -5,7 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ErrorNotice } from '@/components/error-notice';
 import { Button, IconButton, Input, Text } from '@/components/ui';
 import { shiftPatients } from '@/db/schema';
-import { dischargeEncounter, openEncounter } from '@/features/encounters/queries';
+import { dischargeEncounter, dischargeWorkQuery, openEncounter } from '@/features/encounters/queries';
 import { createPatient } from '@/features/patients/queries';
 import { createTask, setTaskStatus } from '@/features/tasks/queries';
 import { fromJalali } from '@/lib/jalali';
@@ -181,10 +181,16 @@ describe('40-patient deck with real reads, autosave and write admission', () => 
   it('takes a discharged patient out of the deck but keeps a direct route to outstanding tasks', async () => {
     const { patient, encounter } = rows[0]!;
     await mount(ShiftCard);
+    const work = await dischargeWorkQuery(patient.id, encounter!.id);
     await dischargeEncounter(encounter!.id, {
       dischargedAt: new Date(mockClock),
       dischargeType: 'improved',
       nextStatus: 'followup',
+      workDecisions: work.map((item) => ({
+        kind: item.kind,
+        id: item.id,
+        action: item.kind === 'order' ? ('end' as const) : ('keep' as const),
+      })),
     });
     await refresh('encounters');
     expect(textNodes().some((n) => n.props.children === 'Synthetic Patient 1')).toBe(false);
