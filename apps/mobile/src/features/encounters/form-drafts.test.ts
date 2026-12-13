@@ -48,6 +48,11 @@ const now = new Date(2026, 9, 1, 10, 30);
 async function document(mode: EncounterFormMode = 'new', target: string | null = null): Promise<EncounterFormDocument> {
   return encounterFormSeed(await encounterFormQuery(mode, patientId, target), mode, target, now).document;
 }
+async function dischargeDocument(target: string): Promise<Extract<EncounterFormDocument, { mode: 'discharge' }>> {
+  const doc = await dischargeDocument(target);
+  if (doc.mode !== 'discharge') throw new Error('test mode');
+  return doc;
+}
 const stored = () => t.db.select().from(encounterFormDrafts).where(eq(encounterFormDrafts.id, id)).get()!;
 const episodes = () => t.db.select().from(encounters).all();
 function save(doc: EncounterFormDocument, revision = 0, target: string | null = null) {
@@ -99,7 +104,7 @@ describe('unpublished episode input on migrated SQLite', () => {
         }),
       ]),
     );
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     doc.fields.workDecisions = work.flatMap((item) =>
       item.kind === 'order' ? [] : [{ kind: item.kind, id: item.id, action: 'keep' as const }],
     );
@@ -135,7 +140,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic pending task' });
     const work = await dischargeWorkQuery(patientId, target);
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work)).rejects.toThrow(
       'برای هر کار باز',
     );
@@ -162,7 +167,7 @@ describe('unpublished episode input on migrated SQLite', () => {
       priority: 'normal',
     });
     const work = await dischargeWorkQuery(patientId, target);
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     doc.fields.workDecisions = [
       { kind: 'task', id: task, action: 'convert' },
       { kind: 'consult', id: consult, action: 'cancel' },
@@ -195,7 +200,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic old deadline', dueAt: now });
     const shown = await dischargeWorkQuery(patientId, target);
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     setText(doc, 'Keep original draft');
     await save(doc, 0, target);
     await updateTask(task, { title: 'Synthetic new deadline', dueAt: new Date(now.getTime() + 3600000) });
@@ -214,7 +219,7 @@ describe('unpublished episode input on migrated SQLite', () => {
   });
   it('records one discharge action when publication is retried with the same token', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     setText(doc, 'Outcome');
     await save(doc, 0, target);
     await commit(doc, 1, target);
@@ -344,7 +349,7 @@ describe('unpublished episode input on migrated SQLite', () => {
   });
   it('does not discharge a superseded episode or a different patient supplied by a stale route', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     setText(doc, 'Outcome draft');
     await save(doc, 0, target);
     await openEncounter({ patientId, kind: 'admission', admittedAt: now });
@@ -406,7 +411,7 @@ describe('unpublished episode input on migrated SQLite', () => {
   });
   it('retains a discharge draft when the episode was already clinically closed', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
-    const doc = await document('discharge', target);
+    const doc = await dischargeDocument(target);
     setText(doc, 'Retained');
     await save(doc, 0, target);
     await dischargeEncounter(target, { dischargedAt: now, dischargeType: 'improved', nextStatus: 'discharged' });
