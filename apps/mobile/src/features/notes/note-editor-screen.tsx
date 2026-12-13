@@ -784,12 +784,7 @@ function NoteEditor({
           <Text color="danger">مبنای پیش‌نویس با نسخهٔ فعلی مشخص یا یکسان نیست؛ پیش از ثبت، آن را بررسی کنید.</Text>
         ) : null}
         {(needsReview || autosave.status === 'failed') && !stale && !contextChanged ? (
-          <Button
-            label="بررسی نسخهٔ فعلی"
-            variant="ghost"
-            disabled={contextLocked}
-            onPress={() => void reviewDraft()}
-          />
+          <Button label="بررسی نسخهٔ فعلی" variant="ghost" disabled={contextLocked} onPress={() => void reviewDraft()} />
         ) : null}
         {comparison ? (
           <NoteDraftReview
