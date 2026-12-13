@@ -248,15 +248,96 @@ describe('bounded clinical timeline', () => {
   });
 
   it('adds vital, order, task, follow-up, capture and media events with source and encounter lineage', () => {
-    t.db.insert(encounters).values({ id: 'episode', patientId, kind: 'admission', admittedAt: at, ...stamps(at) }).run();
-    t.db.insert(vitals).values({ id: 'vital-row', patientId, encounterId: 'episode', measuredAt: new Date(at.getTime() - 5000), systolic: 120, diastolic: 80, heartRate: 70, spo2: 98, ...stamps(at) }).run();
-    t.db.insert(orders).values({ id: 'order-row', patientId, encounterId: 'episode', name: 'Synthetic order', dose: '5 mg', route: 'oral', frequency: 'daily', ...stamps(at) }).run();
-    t.db.insert(tasks).values({ id: 'task-row', patientId, encounterId: 'episode', title: 'Synthetic task', notes: 'Synthetic note', ...stamps(at) }).run();
-    t.db.insert(followUps).values({ id: 'followup-row', patientId, encounterId: 'episode', dueAt: new Date(at.getTime() + 86400000), reason: 'Synthetic result', channel: 'lab', resultStage: 'reviewed', ...stamps(at) }).run();
-    t.db.insert(captureInbox).values({ id: 'capture-row', patientId, kind: 'text', text: 'Synthetic capture', capturedAt: new Date(at.getTime() - 3000), ...stamps(at) }).run();
-    t.db.insert(attachments).values({ id: 'media-row', patientId, entityType: 'patient', entityId: patientId, kind: 'photo', relativePath: 'media/synthetic.jpg', caption: 'Synthetic image', capturedAt: new Date(at.getTime() - 2000), ...stamps(at) }).run();
+    t.db
+      .insert(encounters)
+      .values({ id: 'episode', patientId, kind: 'admission', admittedAt: at, ...stamps(at) })
+      .run();
+    t.db
+      .insert(vitals)
+      .values({
+        id: 'vital-row',
+        patientId,
+        encounterId: 'episode',
+        measuredAt: new Date(at.getTime() - 5000),
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 70,
+        spo2: 98,
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(orders)
+      .values({
+        id: 'order-row',
+        patientId,
+        encounterId: 'episode',
+        name: 'Synthetic order',
+        dose: '5 mg',
+        route: 'oral',
+        frequency: 'daily',
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(tasks)
+      .values({
+        id: 'task-row',
+        patientId,
+        encounterId: 'episode',
+        title: 'Synthetic task',
+        notes: 'Synthetic note',
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(followUps)
+      .values({
+        id: 'followup-row',
+        patientId,
+        encounterId: 'episode',
+        dueAt: new Date(at.getTime() + 86400000),
+        reason: 'Synthetic result',
+        channel: 'lab',
+        resultStage: 'reviewed',
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(captureInbox)
+      .values({
+        id: 'capture-row',
+        patientId,
+        kind: 'text',
+        text: 'Synthetic capture',
+        capturedAt: new Date(at.getTime() - 3000),
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(attachments)
+      .values({
+        id: 'media-row',
+        patientId,
+        entityType: 'patient',
+        entityId: patientId,
+        kind: 'photo',
+        relativePath: 'media/synthetic.jpg',
+        caption: 'Synthetic image',
+        capturedAt: new Date(at.getTime() - 2000),
+        ...stamps(at),
+      })
+      .run();
     const byKind = Object.fromEntries(all().items.map((item) => [item.kind, item]));
-    expect(Object.keys(byKind).sort()).toEqual(['capture', 'encounter', 'followup', 'media', 'order', 'task', 'vital']);
+    expect(Object.keys(byKind).sort()).toEqual([
+      'capture',
+      'encounter',
+      'followup',
+      'media',
+      'order',
+      'task',
+      'vital',
+    ]);
     expect(byKind.vital).toMatchObject({
       source: 'vitals',
       encounterId: 'episode',

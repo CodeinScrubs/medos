@@ -268,7 +268,6 @@ export function timelineEncountersQuery(
     .limit(pageLimit(enabled));
 }
 
-
 /** Bedside observations: event time is when measured; recordedAt is when entered. */
 export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
   const at = sql`${vitals.measuredAt}`,
@@ -286,10 +285,10 @@ export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: 
   return db
     .select(
       fields('vital', vitals.id, at, sql`'علائم حیاتی'`, summary, {
-      recordedAt: sql`${vitals.createdAt}`,
-      encounterId: sql`${vitals.encounterId}`,
-      source: sql`'vitals'`,
-      }),
+        recordedAt: sql`${vitals.createdAt}`,
+        encounterId: sql`${vitals.encounterId}`,
+              source: sql`'vitals'`,
+      }),,
     )
     .from(vitals)
     .innerJoin(patients, eq(vitals.patientId, patients.id))
@@ -319,10 +318,10 @@ export function timelineOrdersQuery(patientId: string, enabled = true, cursor?: 
   return db
     .select(
       fields('order', orders.id, at, sql`${orders.name}`, summary, {
-      recordedAt: sql`${orders.updatedAt}`,
-      encounterId: sql`${orders.encounterId}`,
-      source: sql`'orders'`,
-      }),
+        recordedAt: sql`${orders.updatedAt}`,
+        encounterId: sql`${orders.encounterId}`,
+              source: sql`'orders'`,
+      }),,
     )
     .from(orders)
     .innerJoin(patients, eq(orders.patientId, patients.id))
@@ -351,10 +350,10 @@ export function timelineTasksQuery(patientId: string, enabled = true, cursor?: T
   return db
     .select(
       fields('task', tasks.id, at, sql`${tasks.title}`, summary, {
-      recordedAt: sql`${tasks.updatedAt}`,
-      encounterId: sql`${tasks.encounterId}`,
-      source: sql`'tasks'`,
-      }),
+        recordedAt: sql`${tasks.updatedAt}`,
+        encounterId: sql`${tasks.encounterId}`,
+              source: sql`'tasks'`,
+      }),,
     )
     .from(tasks)
     .innerJoin(patients, eq(tasks.patientId, patients.id))
@@ -387,10 +386,10 @@ export function timelineFollowUpsQuery(patientId: string, enabled = true, cursor
   return db
     .select(
       fields('followup', followUps.id, at, sql`${followUps.reason}`, summary, {
-      recordedAt: sql`${followUps.updatedAt}`,
-      encounterId: sql`${followUps.encounterId}`,
-      source: sql`'follow_ups'`,
-      }),
+        recordedAt: sql`${followUps.updatedAt}`,
+        encounterId: sql`${followUps.encounterId}`,
+              source: sql`'follow_ups'`,
+      }),,
     )
     .from(followUps)
     .innerJoin(patients, eq(followUps.patientId, patients.id))
@@ -416,8 +415,8 @@ export function timelineCapturesQuery(patientId: string, enabled = true, cursor?
   return db
     .select(
       fields('capture', captureInbox.id, at, title, summary, {
-      recordedAt: sql`${captureInbox.createdAt}`,
-      source: sql`'capture_inbox'`,
+        recordedAt: sql`${captureInbox.createdAt}`,
+              source: sql`'capture_inbox'`,
       origin: sql`${captureInbox.kind}`,
       }),
     )
@@ -452,9 +451,9 @@ export function timelineMediaQuery(patientId: string, enabled = true, cursor?: T
   return db
     .select(
       fields('media', attachments.id, at, title, summary, {
-      recordedAt: sql`${attachments.createdAt}`,
-      encounterId: sql`case when ${attachments.entityType} = 'encounter' then ${attachments.entityId} else null end`,
-      source: sql`'attachments'`,
+        recordedAt: sql`${attachments.createdAt}`,
+        encounterId: sql`case when ${attachments.entityType} = 'encounter' then ${attachments.entityId} else null end`,
+              source: sql`'attachments'`,
       origin: sql`${attachments.entityType}`,
       }),
     )

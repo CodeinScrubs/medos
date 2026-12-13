@@ -256,8 +256,7 @@ function TimelinePage({
                       {item.summary}
                     </Text>
                   ) : null}
-                  {item.recordedAt &&
-                  Math.abs(item.recordedAt.getTime() - item.at.getTime()) > 60_000 ? (
+                  {item.recordedAt && Math.abs(item.recordedAt.getTime() - item.at.getTime()) > 60_000 ? (
                     <Text variant="tiny" color="textFaint">
                       ثبت: {formatJalaliDateTime(item.recordedAt)}
                     </Text>
