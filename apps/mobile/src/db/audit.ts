@@ -44,6 +44,7 @@ export type AuditAction =
   | 'order.deleted'
   | 'order.restored'
   | 'encounter.discharged'
+  | 'encounter.workDisposition'
   | 'encounter.deleted'
   | 'encounter.restored'
   | 'encounter.draftDiscarded'

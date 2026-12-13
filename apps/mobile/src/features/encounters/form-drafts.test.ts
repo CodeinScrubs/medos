@@ -100,6 +100,9 @@ describe('unpublished episode input on migrated SQLite', () => {
       ]),
     );
     const doc = await document('discharge', target);
+    doc.fields.workDecisions = work.flatMap((item) =>
+      item.kind === 'order' ? [] : [{ kind: item.kind, id: item.id, action: 'keep' as const }],
+    );
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now)).rejects.toThrow(
       'کارهای باز تغییر کرده‌اند',
     );
@@ -110,6 +113,9 @@ describe('unpublished episode input on migrated SQLite', () => {
       'کارهای باز تغییر کرده‌اند',
     );
     const reviewedWork = await dischargeWorkQuery(patientId, target);
+    doc.fields.workDecisions = reviewedWork.flatMap((item) =>
+      item.kind === 'order' ? [] : [{ kind: item.kind, id: item.id, action: 'keep' as const }],
+    );
     expect(reviewedWork).toContainEqual(
       expect.objectContaining({ id: followup, detail: 'received', changedAt: originalFollowUp.updatedAt }),
     );
@@ -125,6 +131,66 @@ describe('unpublished episode input on migrated SQLite', () => {
       resultStage: 'received',
     });
   });
+  it('requires a decision for every open task, consult and follow-up before discharge', async () => {
+    const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
+    const task = await createTask({ patientId, encounterId: target, title: 'Synthetic pending task' });
+    const work = await dischargeWorkQuery(patientId, target);
+    const doc = await document('discharge', target);
+    await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work)).rejects.toThrow(
+      'برای هر کار باز',
+    );
+    expect(episodes().find((row) => row.id === target)?.isActive).toBe(true);
+    expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()?.status).toBe('open');
+  });
+  it('converts a dated task, hands off a follow-up and cancels a consult atomically', async () => {
+    const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
+    const dueAt = new Date(now.getTime() + 3600000);
+    const task = await createTask({
+      patientId,
+      encounterId: target,
+      title: 'Synthetic repeat test',
+      dueAt,
+      priority: 'high',
+      reminderEnabled: true,
+    });
+    const consult = await createConsult({ patientId, encounterId: target, reason: 'Synthetic specialist review' });
+    const followup = await createFollowUp({
+      patientId,
+      dueAt,
+      reason: 'Synthetic pending result',
+      channel: 'lab',
+      priority: 'normal',
+    });
+    const work = await dischargeWorkQuery(patientId, target);
+    const doc = await document('discharge', target);
+    doc.fields.workDecisions = [
+      { kind: 'task', id: task, action: 'convert' },
+      { kind: 'consult', id: consult, action: 'cancel' },
+      { kind: 'followup', id: followup, action: 'handoff' },
+    ];
+    await commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work);
+    const savedTask = t.db.select().from(tasks).where(eq(tasks.id, task)).get()!;
+    expect(savedTask).toMatchObject({ status: 'cancelled', completedAt: now });
+    const converted = t.db.select().from(followUps).all().find((row) => row.id !== followup)!;
+    expect(converted).toMatchObject({
+      patientId,
+      encounterId: null,
+      dueAt,
+      reason: 'Synthetic repeat test',
+      channel: 'other',
+      priority: 'high',
+      status: 'pending',
+    });
+    expect(t.db.select().from(consultations).where(eq(consultations.id, consult)).get()).toMatchObject({
+      status: 'cancelled',
+      encounterId: target,
+    });
+    expect(t.db.select().from(followUps).where(eq(followUps.id, followup)).get()).toMatchObject({
+      status: 'pending',
+      encounterId: null,
+    });
+    expect(t.db.select().from(auditLog).where(eq(auditLog.action, 'encounter.workDisposition')).all()).toHaveLength(3);
+  });
   it('requires a fresh preview after an existing task changes while retaining the written discharge draft', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic old deadline', dueAt: now });
@@ -138,7 +204,12 @@ describe('unpublished episode input on migrated SQLite', () => {
     );
     expect(episodes()[0]?.isActive).toBe(true);
     expect(stored()).toMatchObject({ revision: 1, deletedAt: null, body: encodeEncounterForm(doc) });
-    await expect(commit(doc, 1, target)).resolves.toBe(target);
+    const current = await dischargeWorkQuery(patientId, target);
+    doc.fields.workDecisions = current.flatMap((item) =>
+      item.kind === 'order' ? [] : [{ kind: item.kind, id: item.id, action: 'keep' as const }],
+    );
+    await save(doc, 1, target);
+    await expect(commit(doc, 2, target)).resolves.toBe(target);
     expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()?.status).toBe('open');
   });
   it('records one discharge action when publication is retried with the same token', async () => {

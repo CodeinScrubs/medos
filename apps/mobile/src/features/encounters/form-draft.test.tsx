@@ -193,6 +193,15 @@ describe('episode draft editor handlers', () => {
           typeof node.props.children === 'string' && node.props.children.includes('Synthetic outstanding result'),
       ).length,
     ).toBeGreaterThan(0);
+    expect(button('ثبت ترخیص').props.disabled).toBe(true);
+    const decision = tree!.root
+      .findAllByType(ChipSelect)
+      .find((node) => node.props.label === 'تصمیم برای Synthetic outstanding result')!;
+    await act(async () => {
+      decision.props.onChange('keep');
+      await settle();
+    });
+    expect(button('ثبت ترخیص').props.disabled).toBe(false);
     await click('ثبت ترخیص');
     expect(t.db.select().from(encounters).get()?.isActive).toBe(false);
   });

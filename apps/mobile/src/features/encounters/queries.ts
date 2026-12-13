@@ -23,9 +23,12 @@ import {
   type PatientStatus,
 } from '@/db/schema';
 import { refreshPatientSearchText } from '@/features/patients/search-index';
+import { reconcileFollowUpReminder } from '@/features/followups/reminder-queries';
+import { reconcileTaskReminder } from '@/features/tasks/reminder-queries';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
 import { statusAfterDischarge, statusForEncounterKind } from './logic';
+import type { DischargeWorkDecision } from './form-draft';
 import { activeEncounterIdQuery, activeEncounterQuery, encounterRecencyOrder, statusFor } from './status';
 
 const alive = isNull(encounters.deletedAt);
@@ -249,6 +252,8 @@ export type DischargeInput = {
   outcomeNotes?: string | null;
   /** What the patient becomes afterwards: usually discharged, or still followed. */
   nextStatus: PatientStatus;
+  /** Explicit disposition for every open task, consult and follow-up in the preview. */
+  workDecisions?: readonly DischargeWorkDecision[];
 };
 
 function endingOrders(patientId: string, encounterId: string) {
@@ -268,6 +273,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
     .select({
       kind: sql<DischargeWorkKind>`'order'`,
       id: orders.id,
+      encounterId: orders.encounterId,
       title: orders.name,
       detail: sql<string | null>`null`,
       status: sql<string>`${orders.status}`,
@@ -281,6 +287,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
         .select({
           kind: sql<DischargeWorkKind>`'task'`,
           id: tasks.id,
+          encounterId: tasks.encounterId,
           title: tasks.title,
           detail: sql<string | null>`null`,
           status: sql<string>`${tasks.status}`,
@@ -302,6 +309,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
         .select({
           kind: sql<DischargeWorkKind>`'consult'`,
           id: consultations.id,
+          encounterId: consultations.encounterId,
           title: consultations.reason,
           detail: consultations.specialty,
           status: sql<string>`${consultations.status}`,
@@ -323,6 +331,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
         .select({
           kind: sql<DischargeWorkKind>`'followup'`,
           id: followUps.id,
+          encounterId: followUps.encounterId,
           title: followUps.reason,
           detail: sql<
             string | null
@@ -345,11 +354,161 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
 
 export type DischargeWork = Awaited<ReturnType<typeof dischargeWorkQuery>>[number];
 
-export async function dischargeEncounter(id: string, input: DischargeInput): Promise<void> {
-  db.transaction((tx) => dischargeEncounterInTransaction(tx, id, input, new Date()));
+export type DischargeWorkEffects = { taskIds: string[]; followUpIds: string[] };
+
+/**
+ * Resolve every outstanding non-order item in the same transaction as discharge.
+ * `keep` preserves its original episode link; `handoff` detaches it to the
+ * patient-level list; `cancel` closes it explicitly; a dated task may instead
+ * become a patient-level follow-up while retaining its original deadline.
+ */
+function applyDischargeWorkDecisions(
+  tx: DbTransaction,
+  patientId: string,
+  encounterId: string,
+  decisions: readonly DischargeWorkDecision[],
+  now: Date,
+): DischargeWorkEffects {
+  const work = dischargeWorkQuery(patientId, encounterId, tx).all();
+  const actionable = work.filter((item) => item.kind !== 'order');
+  const current = new Map(actionable.map((item) => [`${item.kind}:${item.id}`, item]));
+  const selected = new Map<string, DischargeWorkDecision>();
+  for (const decision of decisions) {
+    const key = `${decision.kind}:${decision.id}`;
+    // Old saved choices for items that have since disappeared are harmless;
+    // only choices for the current transactional preview can cause a write.
+    if (!current.has(key)) continue;
+    if (selected.has(key)) throw new Error('برای یک کار بیش از یک تصمیم ثبت شده است.');
+    selected.set(key, decision);
+  }
+  if (selected.size !== actionable.length || actionable.some((item) => !selected.has(`${item.kind}:${item.id}`)))
+    throw new Error('برای هر کار باز، پیگیری و کانسالت یک تصمیم لازم است.');
+
+  const effects: DischargeWorkEffects = { taskIds: [], followUpIds: [] };
+  for (const item of actionable) {
+    const decision = selected.get(`${item.kind}:${item.id}`)!;
+    if (decision.action === 'handoff' && item.encounterId === null)
+      throw new Error('این مورد از قبل مستقل از بستری است؛ تحویل دوباره لازم نیست.');
+    if (decision.action === 'convert' && (item.kind !== 'task' || item.dueAt === null))
+      throw new Error('فقط کارِ دارای موعد می‌تواند به پیگیری تبدیل شود.');
+
+    if (item.kind === 'task') {
+      const task = tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, item.id), eq(tasks.patientId, patientId), isNull(tasks.deletedAt)))
+        .get();
+      if (!task || task.status !== 'open' || task.encounterId !== item.encounterId)
+        throw new Error('یکی از کارها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
+      if (decision.action === 'handoff') {
+        tx.update(tasks).set({ encounterId: null, ...touch(now) }).where(eq(tasks.id, task.id)).run();
+      } else if (decision.action === 'cancel' || decision.action === 'convert') {
+        let createdFollowUpId: string | null = null;
+        if (decision.action === 'convert') {
+          createdFollowUpId = newId();
+          tx.insert(followUps)
+            .values({
+              id: createdFollowUpId,
+              ...stamps(now),
+              patientId,
+              encounterId: null,
+              dueAt: task.dueAt!,
+              reason: task.title,
+              channel: 'other',
+              status: 'pending',
+              priority: task.priority,
+              reminderRevision: 0,
+              reminderAppliedRevision: -1,
+            })
+            .run();
+          effects.followUpIds.push(createdFollowUpId);
+        }
+        tx.update(tasks)
+          .set({
+            status: 'cancelled',
+            completedAt: now,
+            reminderRevision: task.reminderRevision + 1,
+            ...touch(now),
+          })
+          .where(eq(tasks.id, task.id))
+          .run();
+        effects.taskIds.push(task.id);
+        auditInTransaction(
+          tx,
+          'encounter.workDisposition',
+          { entityType: 'task', entityId: task.id, detail: { action: decision.action, encounterId, createdFollowUpId } },
+          now,
+        );
+        continue;
+      }
+    } else if (item.kind === 'followup') {
+      const followUp = tx
+        .select()
+        .from(followUps)
+        .where(and(eq(followUps.id, item.id), eq(followUps.patientId, patientId), isNull(followUps.deletedAt)))
+        .get();
+      if (!followUp || followUp.status !== 'pending' || followUp.encounterId !== item.encounterId)
+        throw new Error('یکی از پیگیری‌ها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
+      if (decision.action === 'cancel') {
+        withClinicalHistory(tx, 'followup', followUp.id, now, () =>
+          tx.update(followUps)
+            .set({ status: 'cancelled', completedAt: now, reminderRevision: followUp.reminderRevision + 1, ...touch(now) })
+            .where(eq(followUps.id, followUp.id))
+            .run(),
+        );
+        effects.followUpIds.push(followUp.id);
+      } else if (decision.action === 'handoff') {
+        withClinicalHistory(tx, 'followup', followUp.id, now, () =>
+          tx.update(followUps).set({ encounterId: null, ...touch(now) }).where(eq(followUps.id, followUp.id)).run(),
+        );
+      }
+    } else {
+      const consult = tx
+        .select()
+        .from(consultations)
+        .where(and(eq(consultations.id, item.id), eq(consultations.patientId, patientId), isNull(consultations.deletedAt)))
+        .get();
+      if (!consult || !['pending', 'requested'].includes(consult.status) || consult.encounterId !== item.encounterId)
+        throw new Error('یکی از کانسالت‌ها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
+      if (decision.action === 'cancel') {
+        withClinicalHistory(tx, 'consult', consult.id, now, () =>
+          tx.update(consultations).set({ status: 'cancelled', ...touch(now) }).where(eq(consultations.id, consult.id)).run(),
+        );
+      } else if (decision.action === 'handoff') {
+        withClinicalHistory(tx, 'consult', consult.id, now, () =>
+          tx.update(consultations).set({ encounterId: null, ...touch(now) }).where(eq(consultations.id, consult.id)).run(),
+        );
+      }
+    }
+    auditInTransaction(
+      tx,
+      'encounter.workDisposition',
+      { entityType: item.kind, entityId: item.id, detail: { action: decision.action, encounterId } },
+      now,
+    );
+  }
+  return effects;
 }
 
-export function dischargeEncounterInTransaction(tx: DbTransaction, id: string, input: DischargeInput, now: Date): void {
+/** Run native reminder reconciliation only after the clinical transaction commits. */
+export async function reconcileDischargeWorkEffects(effects: DischargeWorkEffects): Promise<void> {
+  await Promise.all([
+    ...effects.taskIds.map((id) => reconcileTaskReminder(id)),
+    ...effects.followUpIds.map((id) => reconcileFollowUpReminder(id)),
+  ]);
+}
+
+export async function dischargeEncounter(id: string, input: DischargeInput): Promise<void> {
+  const effects = db.transaction((tx) => dischargeEncounterInTransaction(tx, id, input, new Date()));
+  await reconcileDischargeWorkEffects(effects);
+}
+
+export function dischargeEncounterInTransaction(
+  tx: DbTransaction,
+  id: string,
+  input: DischargeInput,
+  now: Date,
+): DischargeWorkEffects {
   if (!Number.isFinite(input.dischargedAt.getTime())) throw new Error('تاریخ ترخیص معتبر نیست.');
   const current = requireEncounter(tx, id);
   if (!current.isActive) throw new Error('این نوبت دیگر فعال نیست؛ پروندهٔ فعلی را بررسی کنید.');
@@ -359,6 +518,7 @@ export function dischargeEncounterInTransaction(tx: DbTransaction, id: string, i
     .where(and(alive, eq(encounters.patientId, current.patientId), eq(encounters.isActive, true)))
     .get()?.n;
   if (activeCount !== 1) throw new Error('بیش از یک نوبت فعال وجود دارد؛ ابتدا نوبت‌های پرونده را بررسی کنید.');
+  const effects = applyDischargeWorkDecisions(tx, current.patientId, id, input.workDecisions ?? [], now);
   withClinicalHistory(tx, 'encounter', id, now, () => {
     tx.update(encounters)
       .set({
@@ -396,6 +556,7 @@ export function dischargeEncounterInTransaction(tx: DbTransaction, id: string, i
     refreshPatientSearchText(current.patientId, tx);
     auditInTransaction(tx, 'encounter.discharged', { entityType: 'encounter', entityId: id }, now);
   });
+  return effects;
 }
 
 /** The encounter has notes, orders or results filed under it; see `deleteEncounter`. */

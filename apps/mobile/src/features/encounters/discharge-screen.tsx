@@ -19,7 +19,7 @@ import { encounterFormDisplayDate, type DischargeFormFields } from './form-draft
 import { EncounterFormDraftGate } from './form-draft-gate';
 import { EncounterFormDraftNotice } from './form-draft-notice';
 import { DISCHARGE_TYPE_LABELS } from './labels';
-import { dischargeWorkQuery, type DischargeWork } from './queries';
+import { dischargeWorkQuery, type DischargeWork, type DischargeWorkDecision } from './queries';
 import { useEncounterFormDraft, type EncounterFormSeed } from './use-form-draft';
 
 type DischargeType = NonNullable<Encounter['dischargeType']>;
@@ -36,10 +36,10 @@ const NEXT_STATUS_OPTIONS: { value: DischargeFormFields['nextStatus']; label: st
 ];
 
 const WORK_GROUPS: { kind: DischargeWork['kind']; title: string }[] = [
-  { kind: 'task', title: 'کارهای باز می‌مانند' },
-  { kind: 'followup', title: 'پیگیری‌های در انتظار باز می‌مانند' },
-  { kind: 'consult', title: 'کانسالت‌های بی‌پاسخ باز می‌مانند' },
-  { kind: 'order', title: 'این دستورهای کاردکس با بستری پایان می‌یابند' },
+  { kind: 'task', title: 'کارهای باز' },
+  { kind: 'followup', title: 'پیگیری‌های در انتظار' },
+  { kind: 'consult', title: 'کانسالت‌های بی‌پاسخ' },
+  { kind: 'order', title: 'دستورهای کاردکس که با بستری پایان می‌یابند' },
 ];
 
 /** Close an admission. Route params: `id` (patient), `encounterId`. */
@@ -72,7 +72,7 @@ function DischargeForm({
   const { spacing } = useTheme();
   const now = useNow();
   const editing = useEncounterFormDraft(seed, onReset, generation);
-  const { dischargeType, nextStatus, outcomeNotes } = editing.form as DischargeFormFields;
+  const { dischargeType, nextStatus, outcomeNotes, workDecisions } = editing.form as DischargeFormFields;
   const change = editing.changeDischarge;
   const saving = editing.busy;
   const locked = saving || !!editing.finishedMessage;
@@ -81,6 +81,10 @@ function DischargeForm({
   const dateValidation = useDateValidation();
   const { data, error, loading, retry } = useLive(dischargeWorkQuery(patientId, encounterId), [patientId, encounterId]);
   const work = error ? undefined : data;
+  const actionableWork = work?.filter((item) => item.kind !== 'order') ?? [];
+  const missingDecisions = actionableWork.filter(
+    (item) => !workDecisions.some((decision) => decision.kind === item.kind && decision.id === item.id),
+  ).length;
   const shownWork = useRef<DischargeWork[] | undefined>(undefined);
   useLayoutEffect(() => {
     shownWork.current = work;
@@ -144,40 +148,89 @@ function DischargeForm({
                 return items.length ? (
                   <Column key={kind} gap="xxs">
                     <Text variant="captionStrong">{title}</Text>
-                    {items.map((item) => (
-                      <Consequence key={item.id}>
-                        {joinLabels([
-                          item.title,
-                          item.kind === 'followup' && item.detail ? resultStageLabel(item.detail) : item.detail,
-                          item.kind === 'order' && item.status === 'held' ? 'متوقف موقت' : null,
-                          item.kind === 'consult'
-                            ? item.status === 'requested'
-                              ? 'درخواست‌شده'
-                              : 'در انتظار درخواست'
-                            : null,
-                          item.dueAt ? formatJalaliDateTime(item.dueAt) : null,
-                        ])}
-                      </Consequence>
-                    ))}
+                    {items.map((item) => {
+                      const decision = workDecisions.find((entry) => entry.kind === item.kind && entry.id === item.id);
+                      const options = [
+                        {
+                          value: 'keep' as const,
+                          label: item.encounterId ? 'در سابقهٔ بستری بماند' : 'در فهرست بیمار بماند',
+                        },
+                        ...(item.kind !== 'order' && item.encounterId
+                          ? [{ value: 'handoff' as const, label: 'جدا از بستری؛ باز بماند' }]
+                          : []),
+                        { value: 'cancel' as const, label: 'لغو' },
+                        ...(item.kind === 'task' && item.dueAt
+                          ? [{ value: 'convert' as const, label: 'تبدیل به پیگیری' }]
+                          : []),
+                      ];
+                      return (
+                        <Column key={item.id} gap="xs">
+                          <Consequence>
+                            {joinLabels([
+                              item.title,
+                              item.kind === 'followup' && item.detail ? resultStageLabel(item.detail) : item.detail,
+                              item.kind === 'order' && item.status === 'held' ? 'متوقف موقت' : null,
+                              item.kind === 'consult'
+                                ? item.status === 'requested'
+                                  ? 'درخواست‌شده'
+                                  : 'در انتظار درخواست'
+                                : null,
+                              item.dueAt ? formatJalaliDateTime(item.dueAt) : null,
+                            ])}
+                          </Consequence>
+                          {item.kind === 'order' ? (
+                            <Text variant="tiny" color="textMuted">
+                              با ثبت ترخیص، این دستور به پایان‌یافته تغییر می‌کند.
+                            </Text>
+                          ) : (
+                            <ChipSelect
+                              label={`تصمیم برای ${item.title}`}
+                              options={options}
+                              value={decision?.action ?? null}
+                              onChange={(action) => {
+                                if (!action) return;
+                                const next: DischargeWorkDecision[] = workDecisions.filter(
+                                  (entry) => !(entry.kind === item.kind && entry.id === item.id),
+                                );
+                                next.push({ kind: item.kind, id: item.id, action });
+                                change({ workDecisions: next });
+                              }}
+                              disabled={locked}
+                              layout="wrap"
+                              hint={
+                                item.kind === 'task' && item.dueAt
+                                  ? 'تبدیل، موعد فعلی را نگه می‌دارد و یک پیگیری با کانال «سایر» می‌سازد.'
+                                  : undefined
+                              }
+                            />
+                          )}
+                        </Column>
+                      );
+                    })}
                   </Column>
                 ) : null;
               })}
             </Column>
           </Card>
         ) : null}
+        {missingDecisions > 0 ? (
+          <Text variant="caption" color="warning">
+            برای {missingDecisions} مورد باز، تصمیم مشخص کنید تا ترخیص ثبت شود.
+          </Text>
+        ) : null}
 
         <Button
           label="ثبت ترخیص"
           icon="exit-outline"
           onPress={() => {
-            if (work && shownWork.current === work && dateValidation.check())
+            if (!loading && work && missingDecisions === 0 && shownWork.current === work && dateValidation.check())
               void editing
                 .save(work)
                 .then(retry)
                 .catch((cause) => alertError('بررسی ترخیص انجام نشد', cause));
           }}
           loading={saving}
-          disabled={locked || work === undefined}
+          disabled={locked || loading || work === undefined || missingDecisions > 0}
           full
           style={{ marginTop: spacing.sm }}
         />
