@@ -33,6 +33,22 @@ wrong, never rewrite them to look better.
 
 ---
 
+## 2026-12-13 — Tooling updates and SDK-managed dependency pins
+
+**Agent:** GPT-6 via Codex
+**PR:** #46
+
+**Changed**
+- Add patch-level ignores for React, React DOM, React Native modules and FlashList
+  so routine updates cannot drift from the installed Expo SDK's bundled map.
+- Tooling candidate includes the formatter upgrade; CI is being used to obtain the
+  exact formatter output for four previously unformatted files.
+
+**Not verified**
+- Exact-head CI and native acceptance remain pending.
+
+---
+
 ## 2026-12-13 — Review rounds, lab summaries, backups and SDK updates
 
 **Agent:** GPT-6 via Codex
