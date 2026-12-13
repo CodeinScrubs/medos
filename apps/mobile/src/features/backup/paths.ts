@@ -26,9 +26,10 @@ export function backupNamesToPrune(names: string[], verifiedName: string): Set<s
       if (b === verifiedName) return 1;
       return b.localeCompare(a);
     });
-  const full = sorted.filter((name) => name.endsWith('-full.medosbak'));
-  const dbOnly = sorted.filter((name) => name.endsWith('-db.medosbak'));
-  return new Set([...full.slice(3), ...dbOnly.slice(7)]);
+  // A database-only copy cannot replace a full archive with media.
+  const full = verifiedName.endsWith('-full.medosbak');
+  const suffix = full ? '-full.medosbak' : '-db.medosbak';
+  return new Set(sorted.filter((name) => name.endsWith(suffix)).slice(full ? 3 : 7));
 }
 
 /**

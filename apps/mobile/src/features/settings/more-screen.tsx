@@ -20,8 +20,11 @@ type Item = {
 
 export function MoreScreen() {
   const { spacing } = useTheme();
-  const lastBackup = useSetting(backupLastSuccessAt).value;
-  const lastDelivery = useSetting(backupLastDelivery).value;
+  const backup = useSetting(backupLastSuccessAt);
+  const delivery = useSetting(backupLastDelivery);
+  const lastBackup = backup.value;
+  const lastDelivery = delivery.value;
+  const unavailable = backup.error || delivery.error || !backup.loaded || !delivery.loaded;
   const strength = deliveryStrength(lastBackup, lastDelivery);
   const now = useNow();
   const freshness = backupFreshness(lastBackup, now);
@@ -72,10 +75,15 @@ export function MoreScreen() {
     {
       icon: 'cloud-upload-outline',
       title: 'پشتیبان‌گیری',
-      subtitle: lastBackup ? `آخرین بکاپ ${formatRelativeTime(lastBackup, new Date(now))}` : 'هنوز بکاپی گرفته نشده',
+      subtitle: unavailable
+        ? 'وضعیت بکاپ نامشخص است'
+        : lastBackup
+          ? `آخرین بکاپ ${formatRelativeTime(lastBackup, new Date(now))}`
+          : 'تحویل بکاپ روی این گوشی ثبت نشده',
       href: '/backup',
-      tone:
-        freshness === 'never'
+      tone: unavailable
+        ? 'warning'
+        : freshness === 'never'
           ? 'danger'
           : freshness === 'stale' || strength === 'size' || strength == null
             ? 'warning'

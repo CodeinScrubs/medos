@@ -6,6 +6,10 @@ import { ErrorNotice } from '@/components/error-notice';
 import { alertError, notify } from '@/components/feedback';
 import { Button, EmptyState, Input } from '@/components/ui';
 import { shiftPatients } from '@/db/schema';
+import { createOrder } from '@/features/kardex/queries';
+import { createLabPanel } from '@/features/labs/queries';
+import { createNote } from '@/features/notes/queries';
+import { recordVital } from '@/features/vitals/queries';
 import { createPatient } from '@/features/patients/queries';
 import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
@@ -35,6 +39,7 @@ jest.mock('@/components/ui', () => ({
   Button: 'Button',
   Card: 'Card',
   Column: 'Column',
+  Divider: 'Divider',
   EmptyState: 'EmptyState',
   IconButton: 'IconButton',
   Input: 'Input',
@@ -117,6 +122,27 @@ afterEach(async () => {
 });
 
 describe('round footer with real autosave scope, useLive and SQLite', () => {
+  it('switches the clinical snapshot with the patient without reusing the prior values', async () => {
+    const patientId = member(firstMember).patientId;
+    await recordVital({ patientId, systolic: 120, diastolic: 80 });
+    await createLabPanel({
+      patientId,
+      collectedAt: new Date(),
+      source: 'manual',
+      values: [{ analyte: 'ExampleFlag', value: '7', refHigh: 5 }],
+    });
+    await createOrder({ patientId, kind: 'drug', name: 'First order' });
+    await createNote({ patientId, type: 'general', body: 'First note' });
+    await createNote({ patientId: member(secondMember).patientId, type: 'general', body: 'Second note' });
+    await render();
+    const snapshot = () => JSON.stringify(tree!.toJSON());
+    for (const value of ['120/80', 'ExampleFlag', 'First order', 'First note']) expect(snapshot()).toContain(value);
+    expect(snapshot()).not.toContain('Second note');
+    await press('بعدی');
+    expect(snapshot()).toContain('Second note');
+    for (const value of ['120/80', 'ExampleFlag', 'First order', 'First note']) expect(snapshot()).not.toContain(value);
+  });
+
   it.each([RoundScreen, ShiftScreen])(
     'saves the exact last text before an externally removed member disappears (%p)',
     async (Component) => {

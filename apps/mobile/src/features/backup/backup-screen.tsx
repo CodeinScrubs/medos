@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View, type TextInput } from 'react-native';
 
+import { ErrorNotice } from '@/components/error-notice';
 import { alertError, notify } from '@/components/feedback';
 import { PromptModal } from '@/components/prompt-modal';
 import {
@@ -25,6 +26,7 @@ import { writeSetting } from '@/db/settings';
 import { useLive } from '@/db/use-live';
 import { useSetting } from '@/db/use-setting';
 import { MediaInventoryReview } from '@/features/attachments/media-inventory-review';
+import { datasetGeneration } from '@/lib/dataset-write';
 import { safeLegacyErrorText } from '@/lib/error-diagnostic';
 import { formatBytes } from '@/lib/format';
 import { formatJalaliDateTime, formatRelativeTime } from '@/lib/jalali';
@@ -58,7 +60,12 @@ import {
 /** `content://…/tree/primary%3ADocuments%2FMedOS` -> `Documents/MedOS`. */
 function folderLabel(uri: string | null): string | null {
   if (!uri) return null;
-  const decoded = decodeURIComponent(uri);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(uri);
+  } catch {
+    return 'نام پوشه خوانده نشد';
+  }
   const tree = decoded.split('/tree/')[1] ?? decoded;
   return tree.replace(/^primary:/, '').replace(/^[^:]+:/, '') || 'حافظه‌ی اصلی';
 }
@@ -74,7 +81,7 @@ function discardPickedCopy(uri: string): void {
 }
 
 /** The backup settings, live: a finished backup or a flipped toggle shows at once. */
-function useBackupConfig(): BackupConfig | null {
+function useBackupConfig() {
   const folderUri = useSetting(backupFolderUri);
   const autoEnabled = useSetting(backupAutoEnabled);
   const autoIncludeMedia = useSetting(backupAutoIncludeMedia);
@@ -82,15 +89,18 @@ function useBackupConfig(): BackupConfig | null {
   const lastSuccessAt = useSetting(backupLastSuccessAt);
   const lastDelivery = useSetting(backupLastDelivery);
   const all = [folderUri, autoEnabled, autoIncludeMedia, intervalHours, lastSuccessAt, lastDelivery];
-  if (!all.every((s) => s.loaded)) return null;
-  return {
-    folderUri: folderUri.value,
-    autoEnabled: autoEnabled.value,
-    autoIncludeMedia: autoIncludeMedia.value,
-    intervalHours: intervalHours.value,
-    lastSuccessAt: lastSuccessAt.value,
-    lastDelivery: lastDelivery.value,
-  };
+  const failed = all.filter((s) => s.error);
+  const config: BackupConfig | null = all.every((s) => s.loaded)
+    ? {
+        folderUri: folderUri.value,
+        autoEnabled: autoEnabled.value,
+        autoIncludeMedia: autoIncludeMedia.value,
+        intervalHours: intervalHours.value,
+        lastSuccessAt: lastSuccessAt.value,
+        lastDelivery: lastDelivery.value,
+      }
+    : null;
+  return { config, error: failed[0]?.error, retry: () => failed.forEach((s) => s.retry()) };
 }
 
 /**
@@ -98,19 +108,27 @@ function useBackupConfig(): BackupConfig | null {
  * not the database, so nothing announces a change: call `recheck` after
  * setting a passphrase or restoring.
  */
-function useHasBackupKey(): { keyReady: boolean | null; recheck: () => void } {
+function useHasBackupKey() {
+  const [error, setError] = useState<Error>();
   const [keyReady, setKeyReady] = useState<boolean | null>(null);
   const [checks, setChecks] = useState(0);
   useEffect(() => {
     let alive = true;
-    void hasBackupKey().then((has) => {
-      if (alive) setKeyReady(has);
-    });
+    void hasBackupKey().then(
+      (has) => {
+        if (!alive) return;
+        setKeyReady(has);
+        setError(undefined);
+      },
+      () => {
+        if (alive) setError(new Error('خواندن کلید بکاپ ممکن نشد.'));
+      },
+    );
     return () => {
       alive = false;
     };
   }, [checks]);
-  return { keyReady, recheck: () => setChecks((n) => n + 1) };
+  return { keyReady, error, recheck: () => setChecks((n) => n + 1) };
 }
 
 /** The phases of a restore, where the database is being replaced underneath. */
@@ -128,16 +146,16 @@ const PHASE_LABEL: Record<string, string> = {
 
 export function BackupScreen() {
   const { colors, radii, spacing } = useTheme();
-  const config = useBackupConfig();
-  const { keyReady, recheck: recheckKey } = useHasBackupKey();
+  const { config, error: configError, retry } = useBackupConfig();
+  const { keyReady, error: keyError, recheck: recheckKey } = useHasBackupKey();
   const now = useNow();
   const [progress, setProgress] = useState<{ phase: string; fraction: number } | null>(null);
   const [restoreUri, setRestoreUri] = useState<string | null>(null);
   const [checkingPassphrase, setCheckingPassphrase] = useState(false);
 
-  const { data: history } = useLive(backupHistoryQuery(8));
+  const { data: history, error: historyError, retry: retryHistory } = useLive(backupHistoryQuery(8));
 
-  if (!config || keyReady == null) {
+  if ((!config && !configError) || (keyReady == null && !keyError)) {
     return (
       <Screen>
         <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.huge }} />
@@ -145,10 +163,11 @@ export function BackupScreen() {
     );
   }
 
-  const folderOk = openBackupFolder(config.folderUri) != null;
+  const folderOk = openBackupFolder(config?.folderUri ?? null) != null;
   const busy = progress != null && progress.phase !== 'done';
 
   async function runBackup(includeMedia: boolean, share: boolean) {
+    const generation = datasetGeneration();
     const reportProgress = createProgressReporter(setProgress);
     reportProgress({ phase: 'snapshot', fraction: 0 });
     try {
@@ -162,6 +181,8 @@ export function BackupScreen() {
           mimeType: 'application/octet-stream',
           dialogTitle: 'کجا ذخیره شود؟',
         });
+        // Folder delivery already has evidence. A confirmation would overwrite it.
+        if (result.savedTo) return;
         /*
          * The share sheet closing proves nothing: it returns the same way
          * whether the file was sent to Telegram or the sheet was dismissed.
@@ -170,12 +191,15 @@ export function BackupScreen() {
          */
         Alert.alert('فرستاده شد؟', 'اگر فایل را واقعاً جایی ذخیره یا ارسال کردید، «بله» را بزنید.', [
           { text: 'نه', style: 'cancel' },
-          { text: 'بله', onPress: () => void markBackupDelivered().catch((e) => alertError('تأیید ثبت نشد', e)) },
+          {
+            text: 'بله',
+            onPress: () => void markBackupDelivered(result, generation).catch((e) => alertError('تأیید ثبت نشد', e)),
+          },
         ]);
       } else if (!result.savedTo) {
         notify(
           'بکاپ ساخته شد ولی جایی ذخیره نشد',
-          'پوشه‌ی بکاپ انتخاب نشده است. یک پوشه انتخاب کنید یا «بکاپ و اشتراک‌گذاری» را بزنید.',
+          'کپی در پوشهٔ مقصد ثبت نشد. پوشه و دسترسی آن را بررسی کنید یا فایل را جداگانه ذخیره کنید.',
         );
       }
     } catch (e) {
@@ -245,8 +269,8 @@ export function BackupScreen() {
       notify(
         ok ? 'رمز درست است' : 'رمز درست نیست',
         ok
-          ? 'با همین رمز می‌توانید بکاپ‌ها را روی هر گوشی باز کنید.'
-          : 'این رمز با رمز بکاپ‌ها یکی نیست. اگر رمز واقعی را به یاد نمی‌آورید، تا گوشی سالم است یک رمز تازه بگذارید و بلافاصله یک بکاپ کامل بگیرید.',
+          ? 'رمز با کلید فعلی این گوشی مطابقت دارد. فایل‌های قبلی آزمایش نشدند.'
+          : 'رمز با کلید فعلی این گوشی مطابقت ندارد. رمز فایل‌های قبلی ممکن است متفاوت باشد.',
       );
     } catch (e) {
       alertError('بررسی رمز انجام نشد', e);
@@ -258,7 +282,11 @@ export function BackupScreen() {
   return (
     <Screen scroll>
       <Column gap="none" style={{ paddingTop: spacing.md }}>
-        <StatusCard config={config} keyReady={keyReady} folderOk={folderOk} now={now} />
+        <ErrorNotice error={configError} what="تنظیمات بکاپ" onRetry={retry} />
+        <ErrorNotice error={keyError} what="کلید بکاپ" onRetry={recheckKey} />
+        {config && !configError && !keyError && keyReady != null ? (
+          <StatusCard config={config} keyReady={keyReady} folderOk={folderOk} now={now} />
+        ) : null}
 
         {progress && (
           <Card style={{ marginTop: spacing.md }}>
@@ -291,9 +319,9 @@ export function BackupScreen() {
           </Card>
         )}
 
-        {!keyReady ? (
+        {keyError || keyReady == null ? null : !keyReady ? (
           <PassphraseSetup onDone={recheckKey} />
-        ) : (
+        ) : !config || configError ? null : (
           <>
             <SectionHeader title="پوشه‌ی بکاپ" />
             <Card>
@@ -322,7 +350,7 @@ export function BackupScreen() {
               <Column gap="xs">
                 <Toggle
                   label="فعال"
-                  description="هر بار که اپ باز می‌شود، اگر موعد رسیده باشد"
+                  description="پس از باز کردن برنامه یا بازگشت به آن، اگر موعد رسیده باشد و پوشه در دسترس باشد."
                   value={config.autoEnabled}
                   onChange={(v) => void writeSetting(backupAutoEnabled, v).catch((e) => alertError('تنظیم ثبت نشد', e))}
                 />
@@ -368,7 +396,7 @@ export function BackupScreen() {
                 onPress={() => void runBackup(true, true)}
               />
               <Button
-                label="فقط دیتابیس (سریع، بدون عکس)"
+                label="فقط دیتابیس (بدون عکس و صدا)"
                 icon="document-outline"
                 variant="ghost"
                 full
@@ -414,6 +442,7 @@ export function BackupScreen() {
 
         <MediaInventoryReview />
 
+        <ErrorNotice error={historyError} what="تاریخچهٔ بکاپ" onRetry={retryHistory} />
         {history && history.length > 0 && (
           <>
             <SectionHeader title="تاریخچه" count={history.length} />
@@ -509,10 +538,10 @@ function StatusCard({
 
   if (!keyReady) {
     title = 'بکاپ هنوز فعال نشده';
-    detail = 'همه‌ی اطلاعات فقط روی همین گوشی است. اگر گوشی گم یا خراب شود، چیزی قابل برگشت نیست.';
+    detail = 'برای ساخت بکاپ روی این گوشی، ابتدا رمز تعیین کنید.';
     tone = 'danger';
   } else if (!last) {
-    title = 'هنوز بکاپی گرفته نشده';
+    title = 'هنوز تحویل بکاپی روی این گوشی ثبت نشده';
     detail = folderOk ? 'اولین بکاپ کامل را همین حالا بگیرید.' : 'یک پوشه انتخاب کنید و اولین بکاپ را بگیرید.';
     tone = 'danger';
   } else {

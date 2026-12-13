@@ -38,7 +38,7 @@ const SHOWN = 6;
  * does not judge: a lab result shows as abnormal only by the flag stored with
  * it, and a missing reading is left out rather than shown as normal.
  */
-export function PatientSnapshot({ patientId }: { patientId: string }) {
+export function PatientSnapshot({ patientId, readOnly = false }: { patientId: string; readOnly?: boolean }) {
   const router = useRouter();
   const now = new Date(useNow());
 
@@ -50,13 +50,13 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
 
   const open = (tab: RecordTab) => router.setParams({ tab });
 
-  const lastVital = vitals.data?.[0];
+  const lastVital = vitals.error ? undefined : vitals.data?.[0];
   const chips = lastVital ? vitalChips(lastVital) : [];
   const review = labsToReview(labs.data ?? []);
   const latestLabAge = review.latestAt ? formatRelativeTime(review.latestAt, now) : undefined;
   const blockedLabs = labIssues.data?.[0]?.count ?? 0;
   const running = (orders.data ?? []).filter(isRunning);
-  const lastNote = notes.data?.[0];
+  const lastNote = notes.error ? undefined : notes.data?.[0];
 
   const rows: ReactNode[] = [];
 
@@ -67,7 +67,7 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
         icon="pulse-outline"
         title="علائم"
         when={formatRelativeTime(lastVital.measuredAt, now)}
-        onPress={() => open('vitals')}
+        onPress={readOnly ? undefined : () => open('vitals')}
       >
         <Row gap="sm" wrap>
           {chips.map((chip) => (
@@ -91,8 +91,10 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
         key="labs"
         icon="flask-outline"
         title="آزمایش"
-        when={latestLabAge ? `آخرین نمونه: ${latestLabAge}` : undefined}
-        onPress={() => open('labs')}
+        when={
+          labs.error || labIssues.error ? 'نیاز به بازخوانی' : latestLabAge ? `آخرین نمونه: ${latestLabAge}` : undefined
+        }
+        onPress={readOnly ? undefined : () => open('labs')}
       >
         {blockedLabs > 0 ? (
           <Text variant="caption" color="warning">
@@ -134,7 +136,7 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
         icon="medical-outline"
         title="کاردکس"
         when={orders.error ? 'نیاز به بازخوانی' : `${toPersianDigits(running.length)} دستور جاری`}
-        onPress={() => open('kardex')}
+        onPress={readOnly ? undefined : () => open('kardex')}
       >
         <Row gap="sm" wrap>
           {running.slice(0, SHOWN).map((o) => (
@@ -155,7 +157,11 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
         icon="document-text-outline"
         title={joinLabels(['آخرین نوت', NOTE_TYPE_LABELS[lastNote.type]])}
         when={formatRelativeTime(lastNote.noteDate, now)}
-        onPress={() => router.push({ pathname: '/patient/[id]/note', params: { id: patientId, noteId: lastNote.id } })}
+        onPress={
+          readOnly
+            ? undefined
+            : () => router.push({ pathname: '/patient/[id]/note', params: { id: patientId, noteId: lastNote.id } })
+        }
       >
         <Text variant="caption" color="textMuted" numberOfLines={3}>
           {assessmentAndPlan(lastNote) || notePreview(lastNote) || lastNote.title || '—'}
@@ -166,16 +172,22 @@ export function PatientSnapshot({ patientId }: { patientId: string }) {
 
   const sources = [vitals, labs, labIssues, orders, notes];
   const error = sources.find((source) => source.error)?.error;
-  if (rows.length === 0 && !error) return null;
+  const loading = sources.some((source) => source.loading);
+  if (rows.length === 0 && !error && !readOnly) return null;
 
   return (
     <>
-      <SectionHeader title="در یک نگاه" />
+      <SectionHeader title={readOnly ? 'خلاصهٔ پروندهٔ بیمار' : 'در یک نگاه'} />
       <ErrorNotice
         error={error}
         what="خلاصه‌ی بیمار"
         onRetry={() => sources.filter((source) => source.error).forEach((source) => source.retry())}
       />
+      {readOnly && !error && (loading || !rows.length) ? (
+        <Text variant="caption" color="textFaint">
+          {loading ? 'در حال خواندن خلاصه…' : 'موردی برای نمایش در خلاصه نیست.'}
+        </Text>
+      ) : null}
       {rows.length > 0 ? (
         <Card padded={false}>
           {rows.map((row, i) => (
@@ -208,13 +220,14 @@ function SnapshotRow({
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   when?: string;
-  onPress: () => void;
+  onPress?: () => void;
   children: ReactNode;
 }) {
   const { colors, spacing } = useTheme();
   return (
     <Pressable
-      accessibilityRole="button"
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
       onPress={onPress}
       style={({ pressed }) => [{ padding: spacing.lg }, pressed && styles.pressed]}
     >
@@ -233,7 +246,7 @@ function SnapshotRow({
           </Row>
           {children}
         </Column>
-        <Ionicons name="chevron-back" size={16} color={colors.textFaint} style={styles.icon} />
+        {onPress ? <Ionicons name="chevron-back" size={16} color={colors.textFaint} style={styles.icon} /> : null}
       </Row>
     </Pressable>
   );

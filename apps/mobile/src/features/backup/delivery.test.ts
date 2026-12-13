@@ -17,10 +17,19 @@ beforeEach(async () => {
 describe('backup delivery evidence', () => {
   it('stores strength and scheduling timestamp together, including manual confirmation', async () => {
     for (const strength of ['bytes', 'size', 'confirmed'] as const) {
-      recordBackupDelivery(strength, 1234);
-      expect(await readSetting(backupLastSuccessAt)).toBe(1234);
-      expect(await readSetting(backupLastDelivery)).toEqual({ strength, at: 1234 });
+      const at = strength === 'confirmed' ? 2345 : 1234;
+      recordBackupDelivery(strength, at);
+      expect(await readSetting(backupLastSuccessAt)).toBe(at);
+      expect(await readSetting(backupLastDelivery)).toEqual({ strength, at });
     }
+  });
+
+  it('does not let a delayed confirmation replace same-time or newer destination checks', async () => {
+    recordBackupDelivery('bytes', 2000);
+    recordBackupDelivery('confirmed', 2000);
+    recordBackupDelivery('confirmed', 1000);
+    expect(await readSetting(backupLastDelivery)).toEqual({ strength: 'bytes', at: 2000 });
+    expect(await readSetting(backupLastSuccessAt)).toBe(2000);
   });
 
   it('rolls back new strength if the scheduling timestamp fails, then allows retry', async () => {

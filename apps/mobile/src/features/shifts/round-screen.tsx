@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
@@ -17,11 +16,9 @@ import { ConsultsBrief } from '@/features/consults/consults-brief';
 import { patientConsultsQuery } from '@/features/consults/queries';
 import { admissionElapsed, formatAdmissionElapsed } from '@/features/encounters/logic';
 import { locationLabel } from '@/features/encounters/status';
-import { notePreview } from '@/features/notes/logic';
-import { latestPatientNoteQuery } from '@/features/notes/queries';
 import { AllergyBanner } from '@/features/patients/patient-header';
+import { PatientSnapshot } from '@/features/patients/patient-snapshot';
 import { TasksSection } from '@/features/tasks/tasks-section';
-import { formatJalaliDateTime } from '@/lib/jalali';
 import { fullName, toPersianDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
@@ -202,7 +199,11 @@ function RoundScreenContent() {
             />
           </Row>
 
-          <RoundCard key={`${current.member.shiftId}:${current.member.id}:${current.patient.id}`} row={current} />
+          <RoundCard
+            key={`${current.member.shiftId}:${current.member.id}:${current.patient.id}`}
+            row={current}
+            blocked={blocked}
+          />
         </Column>
       </KeyboardAwareScrollView>
 
@@ -259,28 +260,22 @@ type RoundRow = { member: ShiftPatient; patient: Patient; encounter: Encounter |
  * Everything worth knowing at the bedside, and nothing else.
  *
  * What is here is what gets asked on a round: where they are, what day of the
- * admission it is, what they are allergic to, the last thing written, what is
- * still owed, and what is left to do. The full record is one tap away and
- * deliberately not inlined — a round card that scrolls is a list again.
+ * admission it is, what they are allergic to, the latest chart snapshot, what
+ * is still owed, and what is left to do. The full record remains one tap away;
+ * this compact read-only snapshot avoids turning the round into a second chart.
  */
-function RoundCard({ row }: { row: RoundRow }) {
+function RoundCard({ row, blocked }: { row: RoundRow; blocked: boolean }) {
   const scope = useAutosaveScope()!;
   const router = useRouter();
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const { member, patient, encounter } = row;
   const now = useNow();
 
-  const {
-    data: notes,
-    error: notesError,
-    retry: retryNotes,
-  } = useLive(latestPatientNoteQuery(patient.id), [patient.id]);
   const {
     data: consults,
     error: consultsError,
     retry: retryConsults,
   } = useLive(patientConsultsQuery(patient.id), [patient.id]);
-  const lastNote = (notes ?? [])[0] ?? null;
   const where = locationLabel(encounter ?? undefined);
   const elapsed =
     encounter && !encounter.isActive && !encounter.dischargedAt
@@ -342,29 +337,7 @@ function RoundCard({ row }: { row: RoundRow }) {
         </Column>
       </Card>
 
-      <ErrorNotice error={notesError} what="آخرین نوت" onRetry={retryNotes} />
-      {notesError || notes === undefined ? null : lastNote ? (
-        <Card tone="alt">
-          <Column gap="xxs">
-            <Row justify="space-between" gap="sm">
-              <Text variant="captionStrong">آخرین نوت</Text>
-              <Text variant="tiny" color="textFaint">
-                {formatJalaliDateTime(lastNote.noteDate)}
-              </Text>
-            </Row>
-            <Text variant="caption" color="textMuted" numberOfLines={4}>
-              {notePreview(lastNote) || lastNote.title || '—'}
-            </Text>
-          </Column>
-        </Card>
-      ) : (
-        <Row gap="sm" align="center">
-          <Ionicons name="document-outline" size={16} color={colors.textFaint} />
-          <Text variant="caption" color="textFaint">
-            هنوز نوتی برای این بیمار نوشته نشده.
-          </Text>
-        </Row>
-      )}
+      {blocked ? null : <PatientSnapshot key={encounter?.id ?? 'outpatient'} patientId={patient.id} readOnly />}
 
       <ErrorNotice error={consultsError} what="کانسالت‌ها" onRetry={retryConsults} />
       {!consultsError && consults !== undefined ? <ConsultsBrief rows={consults} /> : null}

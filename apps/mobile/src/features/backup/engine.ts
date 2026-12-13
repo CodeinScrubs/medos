@@ -17,7 +17,7 @@ import { backfillNoteVersionsIfNeeded } from '@/features/notes/version-queries';
 import { rescheduleAllReminders } from '@/features/reminders/reschedule';
 import { reindexSearchIfNeeded } from '@/features/search/reindex';
 import { deriveKey } from '@/lib/crypto';
-import { reserveDatasetReplacement, type DatasetReplacement } from '@/lib/dataset-write';
+import { assertDatasetWrite, reserveDatasetReplacement, type DatasetReplacement } from '@/lib/dataset-write';
 import { safeErrorMessage } from '@/lib/error-diagnostic';
 import { FileWorkBusyError, fileJobsActive, reserveFileMaintenance } from '@/lib/file-work';
 import { newId, stamps, touch } from '@/lib/ids';
@@ -557,8 +557,13 @@ async function recoverRestoreMedia(database: Database = db): Promise<{ putBack: 
  * Not called on the share sheet closing: `Sharing.shareAsync` resolves whether
  * the file was sent or the sheet was dismissed, so only the user can say.
  */
-export async function markBackupDelivered(): Promise<void> {
-  recordBackupDelivery('confirmed', Date.now());
+export async function markBackupDelivered(result: BackupResult, generation: number): Promise<void> {
+  assertDatasetWrite(generation);
+  if (result.savedTo) return;
+  // A delayed share confirmation is evidence about the original snapshot.
+  // Never advance its timestamp or replace a newer folder receipt.
+  const at = Date.parse(result.manifest.createdAt);
+  recordBackupDelivery('confirmed', at);
 }
 
 /** Adapt native handles without assuming a provider supports open/read-back. */

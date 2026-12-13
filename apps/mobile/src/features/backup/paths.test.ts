@@ -26,7 +26,10 @@ describe('backup file identity and retention', () => {
     const obsolete = backupNamesToPrune([current, ...full, ...db, foreign, renamed], current);
     expect(obsolete.has(current)).toBe(false);
     expect(full.filter((name) => !obsolete.has(name))).toHaveLength(2);
-    expect(db.filter((name) => !obsolete.has(name))).toHaveLength(7);
+    expect(db.some((name) => obsolete.has(name))).toBe(false);
+    const dbObsolete = backupNamesToPrune([current, ...full, ...db], db[0]!);
+    expect(db.filter((name) => !dbObsolete.has(name))).toHaveLength(7);
+    expect([current, ...full].some((name) => dbObsolete.has(name))).toBe(false);
     expect(obsolete.has(foreign)).toBe(false);
     expect(obsolete.has(renamed)).toBe(false);
   });
