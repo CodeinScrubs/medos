@@ -1,6 +1,17 @@
 import type { NoteType } from '@/db/schema';
 
-export type TimelineKind = 'encounter' | 'note' | 'lab' | 'imaging' | 'consult' | 'vital' | 'order' | 'task' | 'followup' | 'capture' | 'media';
+export type TimelineKind =
+  | 'encounter'
+  | 'note'
+  | 'lab'
+  | 'imaging'
+  | 'consult'
+  | 'vital'
+  | 'order'
+  | 'task'
+  | 'followup'
+  | 'capture'
+  | 'media';
 export type TimelineFilter = TimelineKind | 'all';
 export type TimelineCursor = { at: number; id: string };
 export const TIMELINE_PAGE_SIZE = 40;
@@ -36,7 +47,9 @@ export function timelinePage(rows: readonly TimelineRow[]) {
       invalidDates += 1;
       continue;
     }
-    valid.push({ ...row, at: row.at });
+    const recordedAtValid = row.recordedAt == null || Number.isFinite(row.recordedAt.getTime());
+    if (!recordedAtValid) invalidDates += 1;
+    valid.push({ ...row, at: row.at, ...(recordedAtValid ? {} : { recordedAt: null }) });
   }
   valid.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { items: valid.slice(0, TIMELINE_PAGE_SIZE), hasMore: valid.length > TIMELINE_PAGE_SIZE, invalidDates };

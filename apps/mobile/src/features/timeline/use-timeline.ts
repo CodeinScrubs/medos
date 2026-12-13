@@ -57,7 +57,21 @@ export function useTimeline(patientId: string, filter: TimelineFilter = 'all', c
         ...(captures.data ?? []),
         ...(media.data ?? []),
       ]),
-    [notes.data, labs.data, imaging.data, requests.data, responses.data, admissions.data, discharges.data, vitals.data, orders.data, tasks.data, followups.data, captures.data, media.data],
+    [
+      notes.data,
+      labs.data,
+      imaging.data,
+      requests.data,
+      responses.data,
+      admissions.data,
+      discharges.data,
+      vitals.data,
+      orders.data,
+      tasks.data,
+      followups.data,
+      captures.data,
+      media.data,
+    ],
   );
   const labIds = page.items.filter((item) => item.kind === 'lab').map((item) => item.sourceId);
   const values = useLive(timelineLabPreviewQuery(patientId, labIds), [patientId, JSON.stringify(labIds)]);

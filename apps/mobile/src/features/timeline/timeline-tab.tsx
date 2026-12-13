@@ -101,10 +101,16 @@ function TimelineBrowser({ patientId, onPageChange }: { patientId: string; onPag
           router.push({ pathname: '/patient/[id]/encounter', params: { id: patientId, encounterId: item.sourceId } });
           break;
         case 'vital':
-          router.push({ pathname: '/patient/[id]', params: { id: patientId, tab: 'vitals' } });
+          router.push({
+            pathname: '/patient/[id]',
+            params: { id: patientId, tab: 'vitals' },
+          });
           break;
         case 'order':
-          router.push({ pathname: '/patient/[id]/order', params: { id: patientId, orderId: item.sourceId } });
+          router.push({
+            pathname: '/patient/[id]/order',
+            params: { id: patientId, orderId: item.sourceId },
+          });
           break;
         case 'task':
           router.push({ pathname: '/task', params: { taskId: item.sourceId } });
@@ -116,7 +122,10 @@ function TimelineBrowser({ patientId, onPageChange }: { patientId: string; onPag
           router.push('/inbox');
           break;
         case 'media':
-          router.push({ pathname: '/media/[attachmentId]', params: { attachmentId: item.sourceId } });
+          router.push({
+            pathname: '/media/[attachmentId]',
+            params: { attachmentId: item.sourceId },
+          });
           break;
       }
     };
@@ -247,7 +256,8 @@ function TimelinePage({
                       {item.summary}
                     </Text>
                   ) : null}
-                  {item.recordedAt && Math.abs(item.recordedAt.getTime() - item.at.getTime()) > 60_000 ? (
+                  {item.recordedAt &&
+                  Math.abs(item.recordedAt.getTime() - item.at.getTime()) > 60_000 ? (
                     <Text variant="tiny" color="textFaint">
                       ثبت: {formatJalaliDateTime(item.recordedAt)}
                     </Text>

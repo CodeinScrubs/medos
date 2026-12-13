@@ -272,14 +272,24 @@ export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: 
     case when ${vitals.bloodSugar} is not null then ' · BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end
   )`;
   return db
-    .select(fields('vital', vitals.id, at, sql`'علائم حیاتی'`, summary, {
+    .select(
+      fields('vital', vitals.id, at, sql`'علائم حیاتی'`, summary, {
       recordedAt: sql`${vitals.createdAt}`,
       encounterId: sql`${vitals.encounterId}`,
       source: sql`'vitals'`,
-    }))
+      }),
+    )
     .from(vitals)
     .innerJoin(patients, eq(vitals.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(vitals.patientId, patientId), isNull(vitals.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(vitals.patientId, patientId),
+        isNull(vitals.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
@@ -295,14 +305,24 @@ export function timelineOrdersQuery(patientId: string, enabled = true, cursor?: 
     case ${orders.status} when 'active' then ' — فعال' when 'held' then ' — متوقف موقت' when 'discontinued' then ' — قطع‌شده' else ' — پایان‌یافته' end
   )`;
   return db
-    .select(fields('order', orders.id, at, sql`${orders.name}`, summary, {
+    .select(
+      fields('order', orders.id, at, sql`${orders.name}`, summary, {
       recordedAt: sql`${orders.updatedAt}`,
       encounterId: sql`${orders.encounterId}`,
       source: sql`'orders'`,
-    }))
+      }),
+    )
     .from(orders)
     .innerJoin(patients, eq(orders.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(orders.patientId, patientId), isNull(orders.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(orders.patientId, patientId),
+        isNull(orders.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
@@ -317,14 +337,24 @@ export function timelineTasksQuery(patientId: string, enabled = true, cursor?: T
     case when coalesce(${tasks.outcome}, '') <> '' then ' — ' || ${tasks.outcome} else '' end
   )`;
   return db
-    .select(fields('task', tasks.id, at, sql`${tasks.title}`, summary, {
+    .select(
+      fields('task', tasks.id, at, sql`${tasks.title}`, summary, {
       recordedAt: sql`${tasks.updatedAt}`,
       encounterId: sql`${tasks.encounterId}`,
       source: sql`'tasks'`,
-    }))
+      }),
+    )
     .from(tasks)
     .innerJoin(patients, eq(tasks.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(tasks.patientId, patientId), isNull(tasks.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(tasks.patientId, patientId),
+        isNull(tasks.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
@@ -343,14 +373,24 @@ export function timelineFollowUpsQuery(patientId: string, enabled = true, cursor
       else '' end
   )`;
   return db
-    .select(fields('followup', followUps.id, at, sql`${followUps.reason}`, summary, {
+    .select(
+      fields('followup', followUps.id, at, sql`${followUps.reason}`, summary, {
       recordedAt: sql`${followUps.updatedAt}`,
       encounterId: sql`${followUps.encounterId}`,
       source: sql`'follow_ups'`,
-    }))
+      }),
+    )
     .from(followUps)
     .innerJoin(patients, eq(followUps.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(followUps.patientId, patientId), isNull(followUps.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(followUps.patientId, patientId),
+        isNull(followUps.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
@@ -362,13 +402,23 @@ export function timelineCapturesQuery(patientId: string, enabled = true, cursor?
   const title = sql`case ${captureInbox.kind} when 'voice' then 'ثبت صوتی' when 'photo' then 'ثبت تصویری' else 'ثبت متنی' end`;
   const summary = sql`coalesce(${captureInbox.text}, '') || case when ${captureInbox.filedAt} is null then ' — در صندوق ثبت سریع' else ' — مرتب‌شده' end`;
   return db
-    .select(fields('capture', captureInbox.id, at, title, summary, {
+    .select(
+      fields('capture', captureInbox.id, at, title, summary, {
       recordedAt: sql`${captureInbox.createdAt}`,
       source: sql`'capture_inbox'`,
-    }))
+      }),
+    )
     .from(captureInbox)
     .innerJoin(patients, eq(captureInbox.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(captureInbox.patientId, patientId), isNull(captureInbox.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(captureInbox.patientId, patientId),
+        isNull(captureInbox.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }
@@ -387,14 +437,24 @@ export function timelineMediaQuery(patientId: string, enabled = true, cursor?: T
     else 'عکس' end`;
   const summary = sql`case when ${attachments.isMissing} then 'فایل در دسترس نیست' else coalesce(nullif(${attachments.caption}, ''), nullif(${attachments.bodySite}, ''), ${attachments.mimeType}) end`;
   return db
-    .select(fields('media', attachments.id, at, title, summary, {
+    .select(
+      fields('media', attachments.id, at, title, summary, {
       recordedAt: sql`${attachments.createdAt}`,
       encounterId: sql`case when ${attachments.entityType} = 'encounter' then ${attachments.entityId} else null end`,
       source: sql`${attachments.entityType}`,
-    }))
+      }),
+    )
     .from(attachments)
     .innerJoin(patients, eq(attachments.patientId, patients.id))
-    .where(and(enabledWhere(enabled), eq(attachments.patientId, patientId), isNull(attachments.deletedAt), isNull(patients.deletedAt), before(at, key, cursor)))
+    .where(
+      and(
+        enabledWhere(enabled),
+        eq(attachments.patientId, patientId),
+        isNull(attachments.deletedAt),
+        isNull(patients.deletedAt),
+        before(at, key, cursor),
+      ),
+    )
     .orderBy(desc(at), asc(key))
     .limit(pageLimit(enabled));
 }

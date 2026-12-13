@@ -8,7 +8,20 @@ import { AutosaveScope, useAutosaveScope } from '@/components/autosave-scope';
 import { ErrorNotice } from '@/components/error-notice';
 import { Button, ChipSelect, EmptyState, Text } from '@/components/ui';
 import { tablesOf as mockTablesOf } from '@/db/query-tables';
-import { consultations, encounters, imagingStudies, labPanels, labValues, notes } from '@/db/schema';
+import {
+  attachments,
+  captureInbox,
+  consultations,
+  encounters,
+  followUps,
+  imagingStudies,
+  labPanels,
+  labValues,
+  notes,
+  orders,
+  tasks,
+  vitals,
+} from '@/db/schema';
 import { createPatient } from '@/features/patients/queries';
 import { stamps } from '@/lib/ids';
 import { formatJalaliLong } from '@/lib/jalali';
@@ -249,6 +262,25 @@ describe('timeline controls and original navigation ownership', () => {
       { pathname: '/patient/[id]/imaging', params: { id: patientId, studyId: 'image' } },
       { pathname: '/patient/[id]/lab', params: { id: patientId, panelId: 'lab' } },
       { pathname: '/patient/[id]/note', params: { id: patientId, noteId: 'note0' } },
+    ]);
+  });
+
+  it('opens observation, work, follow-up, capture and media owners from the timeline', async () => {
+    t.db.insert(vitals).values({ id: 'vital-row', patientId, measuredAt: new Date(at.getTime() + 6000), systolic: 120, diastolic: 80, ...stamps(new Date(at.getTime() + 6000)) }).run();
+    t.db.insert(orders).values({ id: 'order-row', patientId, name: 'Synthetic order', ...stamps(new Date(at.getTime() + 5000)) }).run();
+    t.db.insert(tasks).values({ id: 'task-row', patientId, title: 'Synthetic task', ...stamps(new Date(at.getTime() + 4000)) }).run();
+    t.db.insert(followUps).values({ id: 'followup-row', patientId, dueAt: new Date(at.getTime() + 86400000), reason: 'Synthetic follow-up', ...stamps(new Date(at.getTime() + 3000)) }).run();
+    t.db.insert(captureInbox).values({ id: 'capture-row', patientId, kind: 'text', text: 'Synthetic capture', capturedAt: new Date(at.getTime() + 2000), ...stamps(at) }).run();
+    t.db.insert(attachments).values({ id: 'media-row', patientId, entityType: 'patient', entityId: patientId, kind: 'photo', relativePath: 'media/synthetic.jpg', capturedAt: new Date(at.getTime() + 1000), ...stamps(at) }).run();
+    await render();
+    for (const row of rows()) await press(row);
+    expect(mockPush.mock.calls.map(([href]) => href)).toEqual([
+      { pathname: '/patient/[id]', params: { id: patientId, tab: 'vitals' } },
+      { pathname: '/patient/[id]/order', params: { id: patientId, orderId: 'order-row' } },
+      { pathname: '/task', params: { taskId: 'task-row' } },
+      '/followups',
+      '/inbox',
+      { pathname: '/media/[attachmentId]', params: { attachmentId: 'media-row' } },
     ]);
   });
   it('does not navigate while another field cannot be acknowledged', async () => {
