@@ -86,12 +86,14 @@ function DischargeForm({
     (item) => !workDecisions.some((decision) => decision.kind === item.kind && decision.id === item.id),
   ).length;
   const shownWork = useRef<DischargeWork[] | undefined>(undefined);
+  const workDecisionsRef = useRef(workDecisions);
   useLayoutEffect(() => {
     shownWork.current = work;
+    workDecisionsRef.current = workDecisions;
     return () => {
       shownWork.current = undefined;
     };
-  }, [work]);
+  }, [work, workDecisions]);
   return (
     <Screen scroll>
       <Column gap="md" style={{ paddingTop: spacing.md }}>
