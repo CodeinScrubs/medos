@@ -8,6 +8,7 @@ import { PickerModal } from '@/components/picker-modal';
 import { Button, ChipSelect, Input } from '@/components/ui';
 import { encounterFormDrafts, encounters } from '@/db/schema';
 import { createPatient } from '@/features/patients/queries';
+import { createOrder } from '@/features/kardex/queries';
 import { createTask } from '@/features/tasks/queries';
 import { DatasetBusyError, DatasetChangedError } from '@/lib/dataset-write';
 import { databaseRows, replacementFailure, snapshotDataset } from '@/test/dataset-snapshot';
@@ -180,6 +181,7 @@ describe('episode draft editor handlers', () => {
     await type('خلاصه‌ی نتیجه', 'Synthetic draft before new task');
     const save = button('ثبت ترخیص').props.onPress;
     await createTask({ patientId: mockPatientId, encounterId: mockEncounterId, title: 'Synthetic outstanding result' });
+    await createOrder({ patientId: mockPatientId, encounterId: mockEncounterId, kind: 'drug', name: 'Synthetic current order' });
     await act(async () => {
       save();
       await settle();
@@ -197,8 +199,12 @@ describe('episode draft editor handlers', () => {
     const decision = tree!.root
       .findAllByType(ChipSelect)
       .find((node) => node.props.label === 'تصمیم برای Synthetic outstanding result')!;
+    const orderDecision = tree!.root
+      .findAllByType(ChipSelect)
+      .find((node) => node.props.label === 'تصمیم برای Synthetic current order')!;
     await act(async () => {
       decision.props.onChange('keep');
+      orderDecision.props.onChange('end');
       await settle();
     });
     expect(button('ثبت ترخیص').props.disabled).toBe(false);

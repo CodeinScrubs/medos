@@ -81,7 +81,7 @@ function DischargeForm({
   const dateValidation = useDateValidation();
   const { data, error, loading, retry } = useLive(dischargeWorkQuery(patientId, encounterId), [patientId, encounterId]);
   const work = error ? undefined : data;
-  const actionableWork = work?.filter((item) => item.kind !== 'order') ?? [];
+  const actionableWork = work ?? [];
   const missingDecisions = actionableWork.filter(
     (item) => !workDecisions.some((decision) => decision.kind === item.kind && decision.id === item.id),
   ).length;
@@ -150,19 +150,22 @@ function DischargeForm({
                     <Text variant="captionStrong">{title}</Text>
                     {items.map((item) => {
                       const decision = workDecisions.find((entry) => entry.kind === item.kind && entry.id === item.id);
-                      const options = [
-                        {
-                          value: 'keep' as const,
-                          label: item.encounterId ? 'در سابقهٔ بستری بماند' : 'در فهرست بیمار بماند',
-                        },
-                        ...(item.kind !== 'order' && item.encounterId
-                          ? [{ value: 'handoff' as const, label: 'جدا از بستری؛ باز بماند' }]
-                          : []),
-                        { value: 'cancel' as const, label: 'لغو' },
-                        ...(item.kind === 'task' && item.dueAt
-                          ? [{ value: 'convert' as const, label: 'تبدیل به پیگیری' }]
-                          : []),
-                      ];
+                      const options =
+                        item.kind === 'order'
+                          ? [{ value: 'end' as const, label: 'پایان با ترخیص' }]
+                          : [
+                              {
+                                value: 'keep' as const,
+                                label: item.encounterId ? 'در سابقهٔ بستری بماند' : 'در فهرست بیمار بماند',
+                              },
+                              ...(item.encounterId
+                                ? [{ value: 'handoff' as const, label: 'جدا از بستری؛ باز بماند' }]
+                                : []),
+                              { value: 'cancel' as const, label: 'لغو' },
+                              ...(item.kind === 'task' && item.dueAt
+                                ? [{ value: 'convert' as const, label: 'تبدیل به پیگیری' }]
+                                : []),
+                            ];
                       return (
                         <Column key={item.id} gap="xs">
                           <Consequence>
@@ -178,12 +181,7 @@ function DischargeForm({
                               item.dueAt ? formatJalaliDateTime(item.dueAt) : null,
                             ])}
                           </Consequence>
-                          {item.kind === 'order' ? (
-                            <Text variant="tiny" color="textMuted">
-                              با ثبت ترخیص، این دستور به پایان‌یافته تغییر می‌کند.
-                            </Text>
-                          ) : (
-                            <ChipSelect
+                          <ChipSelect
                               label={`تصمیم برای ${item.title}`}
                               options={options}
                               value={decision?.action ?? null}
@@ -198,12 +196,13 @@ function DischargeForm({
                               disabled={locked}
                               layout="wrap"
                               hint={
-                                item.kind === 'task' && item.dueAt
-                                  ? 'تبدیل، موعد فعلی را نگه می‌دارد و یک پیگیری با کانال «سایر» می‌سازد.'
-                                  : undefined
+                                item.kind === 'order'
+                                  ? 'این دستور بستری فقط با انتخاب شما پایان می‌یابد؛ نسخهٔ ترخیص جداگانه مدیریت می‌شود.'
+                                  : item.kind === 'task' && item.dueAt
+                                    ? 'تبدیل، موعد فعلی را نگه می‌دارد و یک پیگیری با کانال «سایر» می‌سازد.'
+                                    : undefined
                               }
                             />
-                          )}
                         </Column>
                       );
                     })}

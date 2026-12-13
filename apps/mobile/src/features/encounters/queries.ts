@@ -367,10 +367,11 @@ function applyDischargeWorkDecisions(
   patientId: string,
   encounterId: string,
   decisions: readonly DischargeWorkDecision[],
+  dischargedAt: Date,
   now: Date,
 ): DischargeWorkEffects {
   const work = dischargeWorkQuery(patientId, encounterId, tx).all();
-  const actionable = work.filter((item) => item.kind !== 'order');
+  const actionable = work;
   const current = new Map(actionable.map((item) => [`${item.kind}:${item.id}`, item]));
   const selected = new Map<string, DischargeWorkDecision>();
   for (const decision of decisions) {
@@ -387,6 +388,31 @@ function applyDischargeWorkDecisions(
   const effects: DischargeWorkEffects = { taskIds: [], followUpIds: [] };
   for (const item of actionable) {
     const decision = selected.get(`${item.kind}:${item.id}`)!;
+    if (item.kind === 'order') {
+      if (decision.action !== 'end') throw new Error('برای هر دستور بستری، پایان با ترخیص را صریحاً تأیید کنید.');
+      const order = tx
+        .select()
+        .from(orders)
+        .where(endingOrders(patientId, encounterId))
+        .all()
+        .find((row) => row.id === item.id);
+      if (!order || order.encounterId !== item.encounterId)
+        throw new Error('یکی از دستورهای بستری تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
+      withClinicalHistory(tx, 'order', order.id, now, () =>
+        tx.update(orders)
+          .set({ status: 'completed', endAt: dischargedAt, ...touch(now) })
+          .where(eq(orders.id, order.id))
+          .run(),
+      );
+      auditInTransaction(
+        tx,
+        'order.statusChanged',
+        { entityType: 'order', entityId: order.id, detail: { status: 'completed', reason: 'discharge', encounterId } },
+        now,
+      );
+      continue;
+    }
+    if (decision.action === 'end') throw new Error('پایان با ترخیص فقط برای دستور بستری معتبر است.');
     if (decision.action === 'handoff' && item.encounterId === null)
       throw new Error('این مورد از قبل مستقل از بستری است؛ تحویل دوباره لازم نیست.');
     if (decision.action === 'convert' && (item.kind !== 'task' || item.dueAt === null))
@@ -518,7 +544,14 @@ export function dischargeEncounterInTransaction(
     .where(and(alive, eq(encounters.patientId, current.patientId), eq(encounters.isActive, true)))
     .get()?.n;
   if (activeCount !== 1) throw new Error('بیش از یک نوبت فعال وجود دارد؛ ابتدا نوبت‌های پرونده را بررسی کنید.');
-  const effects = applyDischargeWorkDecisions(tx, current.patientId, id, input.workDecisions ?? [], now);
+  const effects = applyDischargeWorkDecisions(
+    tx,
+    current.patientId,
+    id,
+    input.workDecisions ?? [],
+    input.dischargedAt,
+    now,
+  );
   withClinicalHistory(tx, 'encounter', id, now, () => {
     tx.update(encounters)
       .set({
@@ -530,19 +563,6 @@ export function dischargeEncounterInTransaction(
       })
       .where(and(alive, eq(encounters.id, id)))
       .run();
-
-    // Inpatient orders end with the admission. Without this they stay
-    // "active" for ever and reappear on the next admission's kardex, day
-    // count and all — a drug the patient stopped months ago.
-    const affectedOrders = tx.select({ id: orders.id }).from(orders).where(endingOrders(current.patientId, id)).all();
-    for (const order of affectedOrders)
-      withClinicalHistory(tx, 'order', order.id, now, () =>
-        tx
-          .update(orders)
-          .set({ status: 'completed', endAt: input.dischargedAt, ...touch(now) })
-          .where(eq(orders.id, order.id))
-          .run(),
-      );
 
     withClinicalHistory(tx, 'patient', current.patientId, now, () =>
       tx

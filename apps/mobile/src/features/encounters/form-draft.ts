@@ -11,9 +11,9 @@ const kind = z.enum(['admission', 'outpatient', 'emergency', 'consult_only']);
 const dischargeType = z.enum(['recovered', 'improved', 'referred', 'ama', 'death', 'other']);
 const dischargeWorkDecision = z
   .object({
-    kind: z.enum(['task', 'consult', 'followup']),
+    kind: z.enum(['order', 'task', 'consult', 'followup']),
     id: z.string().min(1),
-    action: z.enum(['keep', 'handoff', 'cancel', 'convert']),
+    action: z.enum(['keep', 'handoff', 'cancel', 'convert', 'end']),
   })
   .strict();
 const nullableText = z.string().nullable();
