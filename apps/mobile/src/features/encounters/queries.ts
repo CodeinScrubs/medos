@@ -398,7 +398,8 @@ function applyDischargeWorkDecisions(
       if (!order || order.encounterId !== item.encounterId)
         throw new Error('یکی از دستورهای بستری تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
       withClinicalHistory(tx, 'order', order.id, now, () =>
-        tx.update(orders)
+        tx
+          .update(orders)
           .set({ status: 'completed', endAt: dischargedAt, ...touch(now) })
           .where(eq(orders.id, order.id))
           .run(),
@@ -426,7 +427,10 @@ function applyDischargeWorkDecisions(
       if (!task || task.status !== 'open' || task.encounterId !== item.encounterId)
         throw new Error('یکی از کارها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
       if (decision.action === 'handoff') {
-        tx.update(tasks).set({ encounterId: null, ...touch(now) }).where(eq(tasks.id, task.id)).run();
+        tx.update(tasks)
+          .set({ encounterId: null, ...touch(now) })
+          .where(eq(tasks.id, task.id))
+          .run();
       } else if (decision.action === 'cancel' || decision.action === 'convert') {
         let createdFollowUpId: string | null = null;
         if (decision.action === 'convert') {
@@ -461,7 +465,11 @@ function applyDischargeWorkDecisions(
         auditInTransaction(
           tx,
           'encounter.workDisposition',
-          { entityType: 'task', entityId: task.id, detail: { action: decision.action, encounterId, createdFollowUpId } },
+          {
+            entityType: 'task',
+            entityId: task.id,
+            detail: { action: decision.action, encounterId, createdFollowUpId },
+          },
           now,
         );
         continue;
@@ -476,32 +484,52 @@ function applyDischargeWorkDecisions(
         throw new Error('یکی از پیگیری‌ها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
       if (decision.action === 'cancel') {
         withClinicalHistory(tx, 'followup', followUp.id, now, () =>
-          tx.update(followUps)
-            .set({ status: 'cancelled', completedAt: now, reminderRevision: followUp.reminderRevision + 1, ...touch(now) })
+          tx
+            .update(followUps)
+            .set({
+              status: 'cancelled',
+              completedAt: now,
+              reminderRevision: followUp.reminderRevision + 1,
+              ...touch(now),
+            })
             .where(eq(followUps.id, followUp.id))
             .run(),
         );
         effects.followUpIds.push(followUp.id);
       } else if (decision.action === 'handoff') {
         withClinicalHistory(tx, 'followup', followUp.id, now, () =>
-          tx.update(followUps).set({ encounterId: null, ...touch(now) }).where(eq(followUps.id, followUp.id)).run(),
+          tx
+            .update(followUps)
+            .set({ encounterId: null, ...touch(now) })
+            .where(eq(followUps.id, followUp.id))
+            .run(),
         );
       }
     } else {
       const consult = tx
         .select()
         .from(consultations)
-        .where(and(eq(consultations.id, item.id), eq(consultations.patientId, patientId), isNull(consultations.deletedAt)))
+        .where(
+          and(eq(consultations.id, item.id), eq(consultations.patientId, patientId), isNull(consultations.deletedAt)),
+        )
         .get();
       if (!consult || !['pending', 'requested'].includes(consult.status) || consult.encounterId !== item.encounterId)
         throw new Error('یکی از کانسالت‌ها تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
       if (decision.action === 'cancel') {
         withClinicalHistory(tx, 'consult', consult.id, now, () =>
-          tx.update(consultations).set({ status: 'cancelled', ...touch(now) }).where(eq(consultations.id, consult.id)).run(),
+          tx
+            .update(consultations)
+            .set({ status: 'cancelled', ...touch(now) })
+            .where(eq(consultations.id, consult.id))
+            .run(),
         );
       } else if (decision.action === 'handoff') {
         withClinicalHistory(tx, 'consult', consult.id, now, () =>
-          tx.update(consultations).set({ encounterId: null, ...touch(now) }).where(eq(consultations.id, consult.id)).run(),
+          tx
+            .update(consultations)
+            .set({ encounterId: null, ...touch(now) })
+            .where(eq(consultations.id, consult.id))
+            .run(),
         );
       }
     }

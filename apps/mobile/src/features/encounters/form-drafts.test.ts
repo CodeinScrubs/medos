@@ -105,7 +105,11 @@ describe('unpublished episode input on migrated SQLite', () => {
       ]),
     );
     const doc = await dischargeDocument(target);
-    doc.fields.workDecisions = work.map((item) => ({ kind: item.kind, id: item.id, action: item.kind === 'order' ? ('end' as const) : ('keep' as const) }));
+    doc.fields.workDecisions = work.map((item) => ({
+      kind: item.kind,
+      id: item.id,
+      action: item.kind === 'order' ? ('end' as const) : ('keep' as const),
+    }));
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now)).rejects.toThrow(
       'کارهای باز تغییر کرده‌اند',
     );
@@ -139,7 +143,10 @@ describe('unpublished episode input on migrated SQLite', () => {
   it('loads older discharge drafts without per-item choices as an empty decision list', async () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const doc = await dischargeDocument(target);
-    const legacy = JSON.parse(encodeEncounterForm(doc)) as { initial: Record<string, unknown>; fields: Record<string, unknown> };
+    const legacy = JSON.parse(encodeEncounterForm(doc)) as {
+      initial: Record<string, unknown>;
+      fields: Record<string, unknown>;
+    };
     delete legacy.initial.workDecisions;
     delete legacy.fields.workDecisions;
     expect(decodeEncounterForm(JSON.stringify(legacy))).toMatchObject({
@@ -198,7 +205,11 @@ describe('unpublished episode input on migrated SQLite', () => {
     const savedTask = t.db.select().from(tasks).where(eq(tasks.id, task)).get()!;
     expect(savedTask).toMatchObject({ status: 'cancelled', completedAt: now });
     expect(savedTask.reminderRevision).toBeGreaterThan(0);
-    const converted = t.db.select().from(followUps).all().find((row) => row.reason === 'Synthetic repeat test')!;
+    const converted = t.db
+      .select()
+      .from(followUps)
+      .all()
+      .find((row) => row.reason === 'Synthetic repeat test')!;
     expect(converted).toMatchObject({
       patientId,
       encounterId: null,
@@ -220,7 +231,9 @@ describe('unpublished episode input on migrated SQLite', () => {
       status: 'cancelled',
       completedAt: now,
     });
-    expect(t.db.select().from(followUps).where(eq(followUps.id, followupToCancel)).get()!.reminderRevision).toBeGreaterThan(0);
+    expect(
+      t.db.select().from(followUps).where(eq(followUps.id, followupToCancel)).get()!.reminderRevision,
+    ).toBeGreaterThan(0);
     expect(t.db.select().from(auditLog).where(eq(auditLog.action, 'encounter.workDisposition')).all()).toHaveLength(4);
   });
   it('requires a fresh preview after an existing task changes while retaining the written discharge draft', async () => {
@@ -237,7 +250,11 @@ describe('unpublished episode input on migrated SQLite', () => {
     expect(episodes()[0]?.isActive).toBe(true);
     expect(stored()).toMatchObject({ revision: 1, deletedAt: null, body: encodeEncounterForm(doc) });
     const current = await dischargeWorkQuery(patientId, target);
-    doc.fields.workDecisions = current.map((item) => ({ kind: item.kind, id: item.id, action: item.kind === 'order' ? ('end' as const) : ('keep' as const) }));
+    doc.fields.workDecisions = current.map((item) => ({
+      kind: item.kind,
+      id: item.id,
+      action: item.kind === 'order' ? ('end' as const) : ('keep' as const),
+    }));
     await save(doc, 1, target);
     await expect(commit(doc, 2, target)).resolves.toBe(target);
     expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()?.status).toBe('open');
@@ -248,7 +265,13 @@ describe('unpublished episode input on migrated SQLite', () => {
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic conversion', dueAt });
     const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic order' });
     const consult = await createConsult({ patientId, encounterId: target, reason: 'Synthetic consult' });
-    const followup = await createFollowUp({ patientId, dueAt, reason: 'Synthetic follow-up', channel: 'call', priority: 'normal' });
+    const followup = await createFollowUp({
+      patientId,
+      dueAt,
+      reason: 'Synthetic follow-up',
+      channel: 'call',
+      priority: 'normal',
+    });
     const work = await dischargeWorkQuery(patientId, target);
     const doc = await dischargeDocument(target);
     doc.fields.workDecisions = [
@@ -257,13 +280,27 @@ describe('unpublished episode input on migrated SQLite', () => {
       { kind: 'consult', id: consult, action: 'cancel' },
       { kind: 'followup', id: followup, action: 'cancel' },
     ];
-    t.sqlite.exec("CREATE TRIGGER reject_discharge BEFORE UPDATE OF is_active ON encounters BEGIN SELECT RAISE(ABORT, 'synthetic'); END;");
+    t.sqlite.exec(
+      "CREATE TRIGGER reject_discharge BEFORE UPDATE OF is_active ON encounters BEGIN SELECT RAISE(ABORT, 'synthetic'); END;",
+    );
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work)).rejects.toThrow();
     expect(episodes().find((row) => row.id === target)?.isActive).toBe(true);
-    expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()).toMatchObject({ status: 'open', encounterId: target });
-    expect(t.db.select().from(orders).where(eq(orders.id, order)).get()).toMatchObject({ status: 'active', encounterId: target });
-    expect(t.db.select().from(consultations).where(eq(consultations.id, consult)).get()).toMatchObject({ status: 'pending', encounterId: target });
-    expect(t.db.select().from(followUps).where(eq(followUps.id, followup)).get()).toMatchObject({ status: 'pending', encounterId: target });
+    expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()).toMatchObject({
+      status: 'open',
+      encounterId: target,
+    });
+    expect(t.db.select().from(orders).where(eq(orders.id, order)).get()).toMatchObject({
+      status: 'active',
+      encounterId: target,
+    });
+    expect(t.db.select().from(consultations).where(eq(consultations.id, consult)).get()).toMatchObject({
+      status: 'pending',
+      encounterId: target,
+    });
+    expect(t.db.select().from(followUps).where(eq(followUps.id, followup)).get()).toMatchObject({
+      status: 'pending',
+      encounterId: target,
+    });
     expect(t.db.select().from(followUps).all()).toHaveLength(1);
     expect(t.db.select().from(auditLog).where(eq(auditLog.action, 'encounter.workDisposition')).all()).toHaveLength(0);
   });

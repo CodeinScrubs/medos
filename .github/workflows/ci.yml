@@ -40,8 +40,8 @@ jobs:
       - name: Preview exact Prettier output for discharge files
         working-directory: apps/mobile
         run: |
-          npx --no-install prettier --write src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts
-          git diff -- src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts
+          npx --no-install prettier --write src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts src/features/records.test.ts
+          git diff -- src/features/encounters/form-drafts.test.ts src/features/encounters/queries.ts src/features/records.test.ts
 
       - name: Typecheck, lint, formatting, tests
         run: npm run check
