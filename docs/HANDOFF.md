@@ -1,5 +1,44 @@
 # Handoff log
 
+## 2026-12-13 — Expand the patient timeline with source and encounter provenance
+
+**Agent:** GPT-6 via Codex
+**Commits:** `1abecdcb`, `d69e7d07`, `2e579ad0`, `30b1868f` on `codex/timeline-source-coverage`; PR #51.
+
+**Changed**
+- Add bounded patient timeline sources for vitals, orders, tasks, follow-ups,
+  quick captures and attachments alongside notes, labs, imaging, consults and
+  encounters.
+- Keep clinical/capture time separate from recorded/updated time. Preserve
+  source table, secondary origin and encounter lineage when available.
+- Keep missing attachments visible; add direct navigation and synthetic query/UI
+  regression coverage.
+
+**Verified**
+- Main 0.11.75 source passed exact-head hosted CI, migration/schema checks,
+  Android JS bundle and CodeQL before this candidate was started.
+- A formatter-preview run passed TypeScript, lint, all 3,031 mobile tests,
+  five workflow tests, migration/schema checks and Android JS bundle after
+  Prettier corrected two small formatting differences. That run used Jest 29.
+- The branch now matches main's Jest 30 lockfile and removes the temporary
+  formatter-preview workflow step. Exact-head CI/CodeQL for `30b1868f` is pending.
+
+**Not verified**
+- No native Android device, full event taxonomy, live owner data or clinical shift.
+- Shift handoff timestamps, transfer-specific events and every historical
+  result-stage transition are not yet first-class timeline events.
+
+**Open threads**
+- Finish exact-head CI/CodeQL for #51; correct any failing tests/formatting before merge.
+- Continue P0 age model, discharge per-item disposition, change-delta review,
+  handoff/transfer events, medication reconciliation and physical recovery gates.
+
+**Gotchas**
+- The patient timeline remains a bounded projection, not the clinical-history
+  version store. Never imply that a current task/follow-up status reconstructs
+  every past transition.
+
+---
 What each session did, in its own words. **Newest entry first.** Every session adds one
 before it finishes — it is the only thing the next session is guaranteed to read.
 

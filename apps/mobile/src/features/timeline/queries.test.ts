@@ -2,7 +2,21 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { eq } from 'drizzle-orm';
 
 import { tablesOf } from '@/db/query-tables';
-import { consultations, encounters, imagingStudies, labPanels, labValues, notes, patients } from '@/db/schema';
+import {
+  attachments,
+  captureInbox,
+  consultations,
+  encounters,
+  followUps,
+  imagingStudies,
+  labPanels,
+  labValues,
+  notes,
+  orders,
+  patients,
+  tasks,
+  vitals,
+} from '@/db/schema';
 import { createPatient } from '@/features/patients/queries';
 import { stamps } from '@/lib/ids';
 import { useTestDatabase } from '@/test/db-client';
@@ -10,12 +24,18 @@ import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 
 import { timelineCursor, timelinePage, TIMELINE_LAB_PREVIEW_SIZE, TIMELINE_PAGE_SIZE } from './logic';
 import {
+  timelineCapturesQuery,
   timelineConsultsQuery,
   timelineEncountersQuery,
+  timelineFollowUpsQuery,
   timelineImagingQuery,
   timelineLabPreviewQuery,
   timelineLabsQuery,
+  timelineMediaQuery,
   timelineNotesQuery,
+  timelineOrdersQuery,
+  timelineTasksQuery,
+  timelineVitalsQuery,
 } from './queries';
 
 jest.mock('@/db/client', () => jest.requireActual('@/test/db-client'));
@@ -35,6 +55,12 @@ const all = (cursor?: ReturnType<typeof timelineCursor>) =>
     ...timelineConsultsQuery(patientId, 'response', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'in', true, cursor).all(),
     ...timelineEncountersQuery(patientId, 'out', true, cursor).all(),
+    ...timelineVitalsQuery(patientId, true, cursor).all(),
+    ...timelineOrdersQuery(patientId, true, cursor).all(),
+    ...timelineTasksQuery(patientId, true, cursor).all(),
+    ...timelineFollowUpsQuery(patientId, true, cursor).all(),
+    ...timelineCapturesQuery(patientId, true, cursor).all(),
+    ...timelineMediaQuery(patientId, true, cursor).all(),
   ]);
 const note = (id: string, noteDate = at) => {
   t.db
@@ -220,6 +246,138 @@ describe('bounded clinical timeline', () => {
     t.db.update(patients).set({ deletedAt: at }).where(eq(patients.id, patientId)).run();
     expect(all().items).toEqual([]);
   });
+
+  it('adds vital, order, task, follow-up, capture and media events with source and encounter lineage', () => {
+    t.db
+      .insert(encounters)
+      .values({ id: 'episode', patientId, kind: 'admission', admittedAt: at, ...stamps(at) })
+      .run();
+    t.db
+      .insert(vitals)
+      .values({
+        id: 'vital-row',
+        patientId,
+        encounterId: 'episode',
+        measuredAt: new Date(at.getTime() - 5000),
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 70,
+        spo2: 98,
+        ...stamps(at),
+      })
+      .run();
+    const clinicalAt = new Date(at.getTime() - 5000);
+    const recordedAt = new Date(at.getTime() + 10000);
+    t.db
+      .insert(orders)
+      .values({
+        id: 'order-row',
+        patientId,
+        encounterId: 'episode',
+        name: 'Synthetic order',
+        dose: '5 mg',
+        route: 'oral',
+        frequency: 'daily',
+        startAt: clinicalAt,
+        ...stamps(recordedAt),
+      })
+      .run();
+    t.db
+      .insert(tasks)
+      .values({
+        id: 'task-row',
+        patientId,
+        encounterId: 'episode',
+        title: 'Synthetic task',
+        notes: 'Synthetic note',
+        ...stamps(recordedAt),
+        createdAt: clinicalAt,
+      })
+      .run();
+    t.db
+      .insert(followUps)
+      .values({
+        id: 'followup-row',
+        patientId,
+        encounterId: 'episode',
+        dueAt: new Date(at.getTime() + 86400000),
+        reason: 'Synthetic result',
+        channel: 'lab',
+        resultStage: 'reviewed',
+        ...stamps(recordedAt),
+        createdAt: clinicalAt,
+      })
+      .run();
+    t.db
+      .insert(captureInbox)
+      .values({
+        id: 'capture-row',
+        patientId,
+        kind: 'text',
+        text: 'Synthetic capture',
+        capturedAt: new Date(at.getTime() - 3000),
+        ...stamps(at),
+      })
+      .run();
+    t.db
+      .insert(attachments)
+      .values({
+        id: 'media-row',
+        patientId,
+        entityType: 'patient',
+        entityId: patientId,
+        kind: 'photo',
+        relativePath: 'media/synthetic.jpg',
+        caption: 'Synthetic image',
+        capturedAt: new Date(at.getTime() - 2000),
+        ...stamps(at),
+      })
+      .run();
+    const byKind = Object.fromEntries(all().items.map((item) => [item.kind, item]));
+    expect(Object.keys(byKind).sort()).toEqual(['capture', 'encounter', 'followup', 'media', 'order', 'task', 'vital']);
+    expect(byKind.vital).toMatchObject({
+      source: 'vitals',
+      encounterId: 'episode',
+      recordedAt: at,
+      title: 'علائم حیاتی',
+    });
+    expect(byKind.vital!.summary).toContain('120/80');
+    expect(byKind.order).toMatchObject({
+      source: 'orders',
+      encounterId: 'episode',
+      at: clinicalAt,
+      recordedAt,
+      title: 'Synthetic order',
+    });
+    expect(byKind.task).toMatchObject({
+      source: 'tasks',
+      encounterId: 'episode',
+      at: clinicalAt,
+      recordedAt,
+      title: 'Synthetic task',
+    });
+    expect(byKind.followup).toMatchObject({
+      source: 'follow_ups',
+      encounterId: 'episode',
+      at: clinicalAt,
+      recordedAt,
+      title: 'Synthetic result',
+    });
+    expect(byKind.followup!.summary).toContain('نتیجه مرور شد');
+    expect(byKind.capture).toMatchObject({
+      source: 'capture_inbox',
+      origin: 'text',
+      recordedAt: at,
+      title: 'ثبت متنی',
+    });
+    expect(byKind.media).toMatchObject({
+      source: 'attachments',
+      origin: 'patient',
+      recordedAt: at,
+      title: 'عکس',
+    });
+  });
+
   it('reads SOAP content without adding separators for absent fields', () => {
     note('soap');
     t.db
@@ -228,6 +386,15 @@ describe('bounded clinical timeline', () => {
       .where(eq(notes.id, 'soap'))
       .run();
     expect(timelineNotesQuery(patientId).all()[0]!.summary).toBe('  Finding   — Plan');
+  });
+
+  it('flags an invalid recorded timestamp without dropping an otherwise valid event', () => {
+    note('recorded-time');
+    const valid = timelineNotesQuery(patientId).all()[0]!;
+    const page = timelinePage([{ ...valid, recordedAt: new Date(NaN) }]);
+    expect(page.invalidDates).toBe(1);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]!.recordedAt).toBeNull();
   });
   it('exposes invalid persisted dates without crashing or claiming a complete empty history', () => {
     note('valid');

@@ -9,8 +9,8 @@ import { shiftPatients } from '@/db/schema';
 import { createOrder } from '@/features/kardex/queries';
 import { createLabPanel } from '@/features/labs/queries';
 import { createNote } from '@/features/notes/queries';
-import { recordVital } from '@/features/vitals/queries';
 import { createPatient } from '@/features/patients/queries';
+import { recordVital } from '@/features/vitals/queries';
 import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 

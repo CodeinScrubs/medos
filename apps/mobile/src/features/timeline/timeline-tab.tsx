@@ -30,6 +30,12 @@ const ICON: Record<TimelineKind, keyof typeof Ionicons.glyphMap> = {
   lab: 'flask-outline',
   imaging: 'scan-outline',
   consult: 'chatbubbles-outline',
+  vital: 'pulse-outline',
+  order: 'medical-outline',
+  task: 'checkbox-outline',
+  followup: 'calendar-outline',
+  capture: 'flash-outline',
+  media: 'images-outline',
 };
 
 const KIND_LABEL: Record<TimelineKind, string> = {
@@ -38,6 +44,12 @@ const KIND_LABEL: Record<TimelineKind, string> = {
   lab: 'آزمایش',
   imaging: 'تصویربرداری',
   consult: 'کانسالت',
+  vital: 'علائم حیاتی',
+  order: 'کاردکس',
+  task: 'کار',
+  followup: 'پیگیری',
+  capture: 'ثبت سریع',
+  media: 'رسانه',
 };
 
 /**
@@ -87,6 +99,33 @@ function TimelineBrowser({ patientId, onPageChange }: { patientId: string; onPag
           break;
         case 'encounter':
           router.push({ pathname: '/patient/[id]/encounter', params: { id: patientId, encounterId: item.sourceId } });
+          break;
+        case 'vital':
+          router.push({
+            pathname: '/patient/[id]',
+            params: { id: patientId, tab: 'vitals' },
+          });
+          break;
+        case 'order':
+          router.push({
+            pathname: '/patient/[id]/order',
+            params: { id: patientId, orderId: item.sourceId },
+          });
+          break;
+        case 'task':
+          router.push({ pathname: '/task', params: { taskId: item.sourceId } });
+          break;
+        case 'followup':
+          router.push('/followups');
+          break;
+        case 'capture':
+          router.push('/inbox');
+          break;
+        case 'media':
+          router.push({
+            pathname: '/media/[attachmentId]',
+            params: { attachmentId: item.sourceId },
+          });
           break;
       }
     };
@@ -215,6 +254,11 @@ function TimelinePage({
                   {item.summary ? (
                     <Text variant="caption" color="textMuted" numberOfLines={2}>
                       {item.summary}
+                    </Text>
+                  ) : null}
+                  {item.recordedAt && Math.abs(item.recordedAt.getTime() - item.at.getTime()) > 60_000 ? (
+                    <Text variant="tiny" color="textFaint">
+                      ثبت: {formatJalaliDateTime(item.recordedAt)}
                     </Text>
                   ) : null}
                   <Text variant="tiny" color="textFaint">
