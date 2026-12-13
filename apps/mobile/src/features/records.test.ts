@@ -9,6 +9,7 @@ import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 import {
   deleteEncounter,
   dischargeEncounter,
+  dischargeWorkQuery,
   EncounterNotEmptyError,
   encounterRecordCount,
   openEncounter,
@@ -36,6 +37,23 @@ beforeEach(async () => {
 
 const patientStatus = async () => (await t.db.select().from(patients))[0]?.status;
 
+async function dischargeWithExplicitWork(
+  encounterId: string,
+  input: Parameters<typeof dischargeEncounter>[1],
+): Promise<void> {
+  const encounter = t.db.select({ patientId: encounters.patientId }).from(encounters).where(eq(encounters.id, encounterId)).get();
+  if (!encounter) throw new Error('Synthetic encounter missing');
+  const work = await dischargeWorkQuery(encounter.patientId, encounterId);
+  return dischargeEncounter(encounterId, {
+    ...input,
+    workDecisions: work.map((item) => ({
+      kind: item.kind,
+      id: item.id,
+      action: item.kind === 'order' ? ('end' as const) : ('keep' as const),
+    })),
+  });
+}
+
 describe('encounters', () => {
   it.each(['active', 'held'] as const)(
     'discharge preserves another patient\u2019s imported %s order even when its episode reference is wrong',
@@ -62,7 +80,7 @@ describe('encounters', () => {
       const beforePatient = t.db.select().from(patients).where(eq(patients.id, otherPatient)).get();
       const dischargedAt = new Date('2025-01-02T12:00:00.123Z');
 
-      await dischargeEncounter(encounterId, {
+      await dischargeWithExplicitWork(encounterId, {
         dischargedAt,
         dischargeType: 'improved',
         nextStatus: 'discharged',
@@ -79,6 +97,20 @@ describe('encounters', () => {
     },
   );
 
+  it('refuses a direct discharge that does not explicitly end an active order', async () => {
+    const at = new Date('2025-01-01T12:00:00.123Z');
+    const encounterId = await openEncounter({ patientId, kind: 'admission', admittedAt: at });
+    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic active order' });
+    await expect(
+      dischargeEncounter(encounterId, {
+        dischargedAt: new Date('2025-01-02T12:00:00.123Z'),
+        dischargeType: 'improved',
+        nextStatus: 'discharged',
+      }),
+    ).rejects.toThrow('برای هر دستور بستری');
+    expect(t.db.select().from(orders).where(eq(orders.id, order)).get()?.status).toBe('active');
+    expect(t.db.select().from(encounters).where(eq(encounters.id, encounterId)).get()?.isActive).toBe(true);
+  });
   it('admits, supersedes and discharges, keeping the patient’s status in step', async () => {
     const first = await openEncounter({ patientId, kind: 'emergency' });
     expect(await patientStatus()).toBe('admitted');
@@ -88,7 +120,7 @@ describe('encounters', () => {
     expect(rows.find((e) => e.id === first)?.isActive).toBe(false);
     expect(rows.find((e) => e.id === second)?.isActive).toBe(true);
 
-    await dischargeEncounter(second, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' });
+    await dischargeWithExplicitWork(second, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' });
     expect(await patientStatus()).toBe('followup');
   });
 
@@ -101,7 +133,7 @@ describe('encounters', () => {
     await updateEncounter(id, { kind: 'outpatient' });
     expect(await patientStatus()).toBe('outpatient');
 
-    await dischargeEncounter(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'discharged' });
+    await dischargeWithExplicitWork(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'discharged' });
     await updateEncounter(id, { kind: 'admission', ward: 'CCU' });
     // The episode is history now; editing it does not readmit anyone.
     expect(await patientStatus()).toBe('discharged');
@@ -110,7 +142,7 @@ describe('encounters', () => {
 
   it('records a death as deceased whatever follow-up status was chosen', async () => {
     const id = await openEncounter({ patientId, kind: 'admission' });
-    await dischargeEncounter(id, { dischargedAt: new Date(), dischargeType: 'death', nextStatus: 'followup' });
+    await dischargeWithExplicitWork(id, { dischargedAt: new Date(), dischargeType: 'death', nextStatus: 'followup' });
     expect(await patientStatus()).toBe('deceased');
   });
 
@@ -132,7 +164,7 @@ describe('encounters', () => {
     await expect(openEncounter({ patientId, kind: 'outpatient' })).rejects.toThrow();
     await expect(updateEncounter(id, { ward: 'Overwrite' })).rejects.toThrow();
     await expect(
-      dischargeEncounter(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' }),
+      dischargeWithExplicitWork(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' }),
     ).rejects.toThrow();
     await expect(deleteEncounter(id)).rejects.toThrow();
 
@@ -146,7 +178,7 @@ describe('encounters', () => {
     const before = t.db.select().from(encounters).all();
     const patientBefore = t.db.select().from(patients).get();
     await expect(
-      dischargeEncounter(old, { dischargedAt: new Date(), dischargeType: 'death', nextStatus: 'followup' }),
+      dischargeWithExplicitWork(old, { dischargedAt: new Date(), dischargeType: 'death', nextStatus: 'followup' }),
     ).rejects.toThrow();
     expect(t.db.select().from(encounters).all()).toEqual(before);
     expect(t.db.select().from(patients).get()).toEqual(patientBefore);
@@ -162,7 +194,7 @@ describe('encounters', () => {
     expect(await patientStatus()).toBe('admitted');
     const before = t.db.select().from(encounters).all();
     await expect(
-      dischargeEncounter(newest, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'discharged' }),
+      dischargeWithExplicitWork(newest, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'discharged' }),
     ).rejects.toThrow();
     expect(t.db.select().from(encounters).all()).toEqual(before);
     expect(await patientStatus()).toBe('admitted');
@@ -194,7 +226,7 @@ describe('encounters', () => {
     await expect(openEncounter({ patientId, kind: 'outpatient', admittedAt: new Date(NaN) })).rejects.toThrow();
     await expect(updateEncounter(id, { admittedAt: new Date(NaN) })).rejects.toThrow();
     await expect(
-      dischargeEncounter(id, { dischargedAt: new Date(NaN), dischargeType: 'improved', nextStatus: 'discharged' }),
+      dischargeWithExplicitWork(id, { dischargedAt: new Date(NaN), dischargeType: 'improved', nextStatus: 'discharged' }),
     ).rejects.toThrow();
     expect({
       patient: t.db.select().from(patients).get(),
@@ -225,7 +257,7 @@ describe('encounters', () => {
           case 'edit':
             return updateEncounter(id, { kind: 'outpatient' });
           case 'discharge':
-            return dischargeEncounter(id, {
+            return dischargeWithExplicitWork(id, {
               dischargedAt: new Date(),
               dischargeType: 'improved',
               nextStatus: 'followup',
@@ -355,7 +387,7 @@ describe('kardex', () => {
 
     const first = await openEncounter({ patientId, kind: 'admission' });
     const old = await createOrder({ patientId, kind: 'drug', name: 'Ceftriaxone', dose: '1 g' });
-    await dischargeEncounter(first, {
+    await dischargeWithExplicitWork(first, {
       dischargedAt: new Date(),
       dischargeType: 'improved',
       nextStatus: 'discharged',
@@ -383,7 +415,7 @@ describe('kardex', () => {
     await setOrderStatus(stopped, 'discontinued');
 
     const dischargedAt = new Date();
-    await dischargeEncounter(encounterId, { dischargedAt, dischargeType: 'improved', nextStatus: 'discharged' });
+    await dischargeWithExplicitWork(encounterId, { dischargedAt, dischargeType: 'improved', nextStatus: 'discharged' });
 
     const byId = Object.fromEntries((await t.db.select().from(orders)).map((o) => [o.id, o]));
     expect(byId[running]?.status).toBe('completed');
@@ -458,7 +490,7 @@ describe('deleting an episode', () => {
 
   it('leaves the status alone when a closed episode is deleted', async () => {
     const id = await openEncounter({ patientId, kind: 'admission' });
-    await dischargeEncounter(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' });
+    await dischargeWithExplicitWork(id, { dischargedAt: new Date(), dischargeType: 'improved', nextStatus: 'followup' });
     const second = await openEncounter({ patientId, kind: 'admission' });
 
     await deleteEncounter(id);
@@ -472,7 +504,7 @@ describe('deleting an episode', () => {
   // deletion was not written at all.
   it('audits a discharge as a discharge and a deletion as a deletion', async () => {
     const discharged = await openEncounter({ patientId, kind: 'admission' });
-    await dischargeEncounter(discharged, {
+    await dischargeWithExplicitWork(discharged, {
       dischargedAt: new Date(),
       dischargeType: 'improved',
       nextStatus: 'followup',
@@ -536,7 +568,7 @@ describe('who decides that a patient is on a ward', () => {
     // The old per-patient function awaited two reads; the startup pass awaited
     // its list. Both could write an obsolete inference after a clinical change.
     for (let step = 0; step < (scope === 'patient' ? 4 : 1); step++) await Promise.resolve();
-    await dischargeEncounter(id, {
+    await dischargeWithExplicitWork(id, {
       dischargedAt: new Date(),
       dischargeType: 'improved',
       nextStatus: 'followup',
