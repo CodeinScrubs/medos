@@ -56,8 +56,7 @@ function DraftGate({ patientId }: { patientId: string }) {
       decodeError = e instanceof Error ? e : new Error('پیش‌نویس قابل خواندن نیست.');
     }
   }
-  const missing =
-    data && !data.length ? new Error('پروندهٔ بیمار در دسترس نیست؛ نوشتهٔ فعلی نگه داشته شد.') : undefined;
+  const missing = data && !data.length ? new Error('پروندهٔ بیمار در دسترس نیست؛ نوشتهٔ فعلی نگه داشته شد.') : undefined;
   const notice = stale ? (
     <Text color="danger">اطلاعات از بکاپ جایگزین شد؛ نوشته‌های قبلی را مرور یا کپی کنید.</Text>
   ) : (

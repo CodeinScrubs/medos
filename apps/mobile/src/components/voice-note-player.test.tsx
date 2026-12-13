@@ -13,7 +13,7 @@ const mockPlayer = {
   pause: jest.fn(),
   replace: jest.fn(),
   setPlaybackRate: jest.fn(),
-  seekTo: jest.fn<() => Promise<void>>(),
+  seekTo: jest.fn<(seconds: number) => Promise<void>>(),
 };
 const mockStatus = { playing: false, isLoaded: true, duration: 20, currentTime: 3, didJustFinish: false };
 

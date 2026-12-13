@@ -307,9 +307,7 @@ function OrderForm({
         {!patientError && patientRows !== undefined && !patient ? (
           <Text color="danger">پروندهٔ بیمار در دسترس نیست؛ نوشته‌های روی صفحه حفظ شده‌اند.</Text>
         ) : null}
-        {unavailable ? (
-          <Text color="danger">این دستور فعلاً در دسترس نیست؛ نوشته‌های روی صفحه حفظ شده‌اند.</Text>
-        ) : null}
+        {unavailable ? <Text color="danger">این دستور فعلاً در دسترس نیست؛ نوشته‌های روی صفحه حفظ شده‌اند.</Text> : null}
         {completed ? (
           <Column gap="sm">
             <Button label="بستن" onPress={editing.close} />

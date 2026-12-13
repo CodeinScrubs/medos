@@ -39,6 +39,25 @@
   every past transition.
 
 ---
+
+## 2026-12-14 — Reconcile the three dependency proposals against Jest 30
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Integrate the package updates from #46, #48 and #50 against the current lock.
+  Retain SDK compatibility checks and routine patch update visibility.
+- Declare Node types for tests, model seekTo's seconds argument and specify
+  string keys for the Zod 4 photo import record. Four formatter-only changes.
+
+**Verified**
+- Clean install, TypeScript, offline Expo SDK check and five workflow tests.
+  Check the integration PR for the full mobile suite and Android JS export.
+
+**Not verified**
+- Native Android or real archives. Tooling still pulls in its own Zod 3.
+
+---
 What each session did, in its own words. **Newest entry first.** Every session adds one
 before it finishes — it is the only thing the next session is guaranteed to read.
 
