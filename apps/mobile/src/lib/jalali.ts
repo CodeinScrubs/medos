@@ -264,7 +264,7 @@ export function formatRelativeTime(value: DateInput, now: Date = new Date()): st
  */
 export function formatAge(birthDate: DateInput, fallbackYears?: number | null, now: Date = new Date()): string {
   const date = coerce(birthDate);
-  if (!date) return fallbackYears != null ? `${toPersianDigits(fallbackYears)} ساله` : '—';
+  if (!date) return fallbackYears != null ? `حدود ${toPersianDigits(fallbackYears)} ساله` : '—';
   // An imported future date or an invalid clock cannot establish an age.
   // Birthday identity is a civil date: a later hour on the same day is valid.
   const totalDays = daysBetween(now, date);

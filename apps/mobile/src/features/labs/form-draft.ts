@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-import type { LabPanel, LabValue } from '@/db/schema';
+import type { LabPanel, LabValue, Patient } from '@/db/schema';
 import { dateInputText, validateDateInput } from '@/lib/date-input';
 import { newId } from '@/lib/ids';
-import { fromIsoDate } from '@/lib/jalali';
+import { ageInYears, fromIsoDate } from '@/lib/jalali';
 import { formatClock, parseClock } from '@/lib/time';
 
-import { isUnreadableNumber } from './logic';
-import { analyteDef } from './presets';
+import { isUnreadableNumber, sameLabUnitLabel } from './logic';
+import { analyteDef, rangeFor } from './presets';
 
 const rowSchema = z
   .object({
@@ -20,6 +20,8 @@ const rowSchema = z
     notes: z.string().nullable(),
     qualitative: z.boolean(),
     custom: z.boolean(),
+    // Older drafts and published ranges have no reliable provenance. Preserve them.
+    presetRange: z.literal(true).optional(),
   })
   .strict();
 const fieldsSchema = z
@@ -166,8 +168,40 @@ export function encodeLabForm(document: LabFormDocument): string {
   // Do not expose a Zod error containing the original clinical input.
   return JSON.stringify(decodeLabForm(JSON.stringify(document)));
 }
+type RangePatient = Pick<Patient, 'birthDate' | 'sex'>;
+
+/** An undated whole-year estimate cannot establish age at collection. */
+export function sampleContext(patient: RangePatient, dateText: string, now: Date) {
+  const input = validateDateInput(dateText, { required: true, allowFuture: false, now });
+  const day = fromIsoDate(input.valid ? input.iso : null);
+  return { sex: patient.sex, ageYears: day ? ageInYears(patient.birthDate, null, day) : null };
+}
+
+function presetForRow(row: LabEntryRow, context: ReturnType<typeof sampleContext>) {
+  const def = analyteDef(row.analyte);
+  return sameLabUnitLabel(row.unit, def?.unit) ? rangeFor(def, context) : null;
+}
+
+export function changeSampleDate(
+  fields: LabFormFields,
+  patch: Partial<LabFormFields['date']>,
+  patient: RangePatient,
+  now: Date,
+): LabFormFields {
+  const date = { ...fields.date, ...patch };
+  if (date.dateText === fields.date.dateText) return { ...fields, date };
+  const context = sampleContext(patient, date.dateText, now);
+  // A temporarily incomplete date should not permanently erase a suggestion.
+  const rows = fields.rows.map((row) => {
+    if (!row.presetRange) return row;
+    const range = presetForRow(row, context);
+    return { ...row, refLow: range?.low ?? null, refHigh: range?.high ?? null };
+  });
+  return { ...fields, date, rows };
+}
+
 /** Publication validates the persisted raw fields, never an earlier valid Date. */
-export function labFormValues(document: LabFormDocument, now: Date, hasPhoto: boolean) {
+export function labFormValues(document: LabFormDocument, now: Date, hasPhoto: boolean, patient: RangePatient) {
   const f = decodeLabForm(encodeLabForm(document)).fields;
   const dayText = validateDateInput(f.date.dateText, { required: true, allowFuture: false, now });
   const day = fromIsoDate(dayText.valid ? dayText.iso : null);
@@ -184,6 +218,15 @@ export function labFormValues(document: LabFormDocument, now: Date, hasPhoto: bo
     throw new Error('مقدار عددی خوانا نیست؛ اعشار را با نقطه بنویسید، مثلاً 5.8.');
   if (f.rows.some((r) => r.refLow != null && r.refHigh != null && r.refLow > r.refHigh))
     throw new Error('محدودهٔ مرجع معتبر نیست.');
+  const context = sampleContext(patient, f.date.dateText, now);
+  if (
+    f.rows.some((row) => {
+      if (!row.presetRange || (row.refLow == null && row.refHigh == null)) return false;
+      const range = presetForRow(row, context);
+      return !range || row.refLow !== range.low || row.refHigh !== range.high;
+    })
+  )
+    throw new Error('اطلاعات بیمار یا تاریخ نمونه تغییر کرده است. محدوده‌های پیشنهادی را با برگهٔ آزمایش تطبیق دهید.');
   let collectedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock[0], clock[1]);
   if (document.base) {
     const base = new Date(document.base.collectedAt);

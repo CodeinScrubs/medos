@@ -1,5 +1,29 @@
 # Handoff log
 
+## 2026-12-14 — Use sample-day age for automatic lab ranges
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Label whole-year age estimates. Automatic reference ranges now use a known
+  birth date and the validated collection date, including on delayed paste.
+  Recheck suggestions against the current patient when publishing.
+- Track new automatic ranges in drafts only. Date edits preserve manually
+  entered limits, previously published results and unmarked legacy ranges.
+
+**Verified**
+- 234 focused tests passed before integration with #53, including date
+  changes, a birthday boundary, preserved manual ranges and a corrected
+  birth date between draft save and publication. See CI for final checks.
+- #52 and #53 have merged following hosted checks and Android JS exports.
+
+**Not verified**
+- No physical device or physician review. No clinical thresholds changed.
+  Older drafts cannot distinguish suggested ranges from entered limits.
+  Structured age estimates, gestational and corrected age remain open in #21.
+
+---
+
 ## 2026-12-14 — Require review of the current discharge work
 
 **Agent:** GPT-6 via Codex

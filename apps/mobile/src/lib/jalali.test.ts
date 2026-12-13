@@ -266,7 +266,7 @@ describe('age', () => {
   });
 
   it('falls back to a recorded age in years', () => {
-    expect(formatAge(null, 40, now)).toBe('۴۰ ساله');
+    expect(formatAge(null, 40, now)).toBe('حدود ۴۰ ساله');
     expect(formatAge(null, null, now)).toBe('—');
   });
 
@@ -297,7 +297,7 @@ describe('age', () => {
   it('preserves a leap-day birthday and recorded-age fallback at the boundaries', () => {
     expect(ageInYears('2000-02-29', null, d(2025, 2, 28))).toBe(24);
     expect(ageInYears('2000-02-29', null, d(2025, 3, 1))).toBe(25);
-    expect(formatAge(null, 40, new Date(NaN))).toBe('۴۰ ساله');
+    expect(formatAge(null, 40, new Date(NaN))).toBe('حدود ۴۰ ساله');
     expect(ageInYears(null, 40, new Date(NaN))).toBe(40);
   });
 });

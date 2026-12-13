@@ -205,7 +205,7 @@ export async function commitLabFormDraft(
           )
           .get()
       );
-      const payload = labFormValues(document, now, hasPhoto);
+      const payload = labFormValues(document, now, hasPhoto, rows[0].patient);
       if (panelId) updateLabPanelInTransaction(tx, panelId, payload, now);
       const result = panelId ?? createLabPanelInTransaction(tx, { patientId, ...payload }, now, draft.encounterId);
       tx.update(labFormDrafts)
