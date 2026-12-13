@@ -260,9 +260,9 @@ type RoundRow = { member: ShiftPatient; patient: Patient; encounter: Encounter |
  * Everything worth knowing at the bedside, and nothing else.
  *
  * What is here is what gets asked on a round: where they are, what day of the
- * admission it is, what they are allergic to, the last thing written, what is
- * still owed, and what is left to do. The full record is one tap away and
- * deliberately not inlined — a round card that scrolls is a list again.
+ * admission it is, what they are allergic to, the latest chart snapshot, what
+ * is still owed, and what is left to do. The full record remains one tap away;
+ * this compact read-only snapshot avoids turning the round into a second chart.
  */
 function RoundCard({ row, blocked }: { row: RoundRow; blocked: boolean }) {
   const scope = useAutosaveScope()!;
