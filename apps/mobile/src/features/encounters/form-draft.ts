@@ -86,6 +86,7 @@ const documentSchema = z.discriminatedUnion('mode', [
 export type EncounterFormDocument = z.infer<typeof documentSchema>;
 export type EncounterFormFields = z.infer<typeof encounterFields>;
 export type DischargeFormFields = z.infer<typeof dischargeFields>;
+export type DischargeWorkDecision = z.infer<typeof dischargeWorkDecision>;
 export type EncounterFormMode = EncounterFormDocument['mode'];
 export type EncounterFormBasis = z.infer<typeof basis>;
 
