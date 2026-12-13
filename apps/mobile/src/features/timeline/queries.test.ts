@@ -266,6 +266,8 @@ describe('bounded clinical timeline', () => {
         ...stamps(at),
       })
       .run();
+    const clinicalAt = new Date(at.getTime() - 5000);
+    const recordedAt = new Date(at.getTime() + 10000);
     t.db
       .insert(orders)
       .values({
@@ -276,7 +278,8 @@ describe('bounded clinical timeline', () => {
         dose: '5 mg',
         route: 'oral',
         frequency: 'daily',
-        ...stamps(at),
+        startAt: clinicalAt,
+        ...stamps(recordedAt),
       })
       .run();
     t.db
@@ -287,7 +290,8 @@ describe('bounded clinical timeline', () => {
         encounterId: 'episode',
         title: 'Synthetic task',
         notes: 'Synthetic note',
-        ...stamps(at),
+        ...stamps(recordedAt),
+        createdAt: clinicalAt,
       })
       .run();
     t.db
@@ -300,7 +304,8 @@ describe('bounded clinical timeline', () => {
         reason: 'Synthetic result',
         channel: 'lab',
         resultStage: 'reviewed',
-        ...stamps(at),
+        ...stamps(recordedAt),
+        createdAt: clinicalAt,
       })
       .run();
     t.db
@@ -329,15 +334,7 @@ describe('bounded clinical timeline', () => {
       })
       .run();
     const byKind = Object.fromEntries(all().items.map((item) => [item.kind, item]));
-    expect(Object.keys(byKind).sort()).toEqual([
-      'capture',
-      'encounter',
-      'followup',
-      'media',
-      'order',
-      'task',
-      'vital',
-    ]);
+    expect(Object.keys(byKind).sort()).toEqual(['capture', 'encounter', 'followup', 'media', 'order', 'task', 'vital']);
     expect(byKind.vital).toMatchObject({
       source: 'vitals',
       encounterId: 'episode',
@@ -348,19 +345,22 @@ describe('bounded clinical timeline', () => {
     expect(byKind.order).toMatchObject({
       source: 'orders',
       encounterId: 'episode',
-      recordedAt: at,
+      at: clinicalAt,
+      recordedAt,
       title: 'Synthetic order',
     });
     expect(byKind.task).toMatchObject({
       source: 'tasks',
       encounterId: 'episode',
-      recordedAt: at,
+      at: clinicalAt,
+      recordedAt,
       title: 'Synthetic task',
     });
     expect(byKind.followup).toMatchObject({
       source: 'follow_ups',
       encounterId: 'episode',
-      recordedAt: at,
+      at: clinicalAt,
+      recordedAt,
       title: 'Synthetic result',
     });
     expect(byKind.followup!.summary).toContain('نتیجه مرور شد');

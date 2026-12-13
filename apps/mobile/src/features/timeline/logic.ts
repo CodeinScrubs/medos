@@ -1,17 +1,6 @@
 import type { NoteType } from '@/db/schema';
 
-export type TimelineKind =
-  | 'encounter'
-  | 'note'
-  | 'lab'
-  | 'imaging'
-  | 'consult'
-  | 'vital'
-  | 'order'
-  | 'task'
-  | 'followup'
-  | 'capture'
-  | 'media';
+export type TimelineKind = 'encounter' | 'note' | 'lab' | 'imaging' | 'consult' | 'vital' | 'order' | 'task' | 'followup' | 'capture' | 'media';
 export type TimelineFilter = TimelineKind | 'all';
 export type TimelineCursor = { at: number; id: string };
 export const TIMELINE_PAGE_SIZE = 40;

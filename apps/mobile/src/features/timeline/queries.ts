@@ -279,7 +279,12 @@ export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: 
     case when ${vitals.respRate} is not null then ' — RR ' || cast(${vitals.respRate} as text) else '' end ||
     case when ${vitals.temperature} is not null then ' — T ' || cast(${vitals.temperature} as text) else '' end ||
     case when ${vitals.spo2} is not null then ' — SpO₂ ' || cast(${vitals.spo2} as text) || '%' else '' end ||
-    case when ${vitals.bloodSugar} is not null then ' — BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end,
+    case when ${vitals.bloodSugar} is not null then ' — BS ' || cast(${vitals.bloodSugar} as text) || coalesce(' ' || ${vitals.bloodSugarUnit}, '') else '' end ||
+    case when ${vitals.weightKg} is not null then ' — وزن ' || cast(${vitals.weightKg} as text) || ' kg' else '' end ||
+    case when ${vitals.heightCm} is not null then ' — قد ' || cast(${vitals.heightCm} as text) || ' cm' else '' end ||
+    case when ${vitals.painScore} is not null then ' — درد ' || cast(${vitals.painScore} as text) || '/10' else '' end ||
+    case when coalesce(${vitals.urineOutput}, '') <> '' then ' — ادرار ' || ${vitals.urineOutput} else '' end ||
+    case when coalesce(${vitals.notes}, '') <> '' then ' — ' || ${vitals.notes} else '' end,
     4
   )`;
   return db
@@ -307,7 +312,7 @@ export function timelineVitalsQuery(patientId: string, enabled = true, cursor?: 
 
 /** Orders are shown as recorded, with their current status and encounter lineage. */
 export function timelineOrdersQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
-  const at = sql`${orders.updatedAt}`,
+  const at = sql`coalesce(${orders.startAt}, ${orders.createdAt})`,
     key = keyOf('order', orders.id);
   const summary = sql`trim(
     coalesce(nullif(${orders.dose}, ''), '') ||
@@ -340,7 +345,7 @@ export function timelineOrdersQuery(patientId: string, enabled = true, cursor?: 
 
 /** Patient tasks remain visible whether open, completed or cancelled. */
 export function timelineTasksQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
-  const at = sql`${tasks.updatedAt}`,
+  const at = sql`${tasks.createdAt}`,
     key = keyOf('task', tasks.id);
   const summary = sql`trim(
     case ${tasks.status} when 'open' then 'باز' when 'done' then 'انجام‌شده' else 'لغوشده' end ||
@@ -372,7 +377,7 @@ export function timelineTasksQuery(patientId: string, enabled = true, cursor?: T
 
 /** Follow-up result receipt/review/decision is surfaced from its recorded current stage. */
 export function timelineFollowUpsQuery(patientId: string, enabled = true, cursor?: TimelineCursor) {
-  const at = sql`${followUps.updatedAt}`,
+  const at = sql`${followUps.createdAt}`,
     key = keyOf('followup', followUps.id);
   const summary = sql`trim(
     case ${followUps.status} when 'pending' then 'باز' when 'done' then 'بسته‌شده' when 'missed' then 'انجام‌نشده' else 'لغوشده' end ||
@@ -381,7 +386,8 @@ export function timelineFollowUpsQuery(patientId: string, enabled = true, cursor
       when 'reviewed' then ' — نتیجه مرور شد'
       when 'actionTaken' then ' — اقدام ثبت شد'
       when 'noActionNeeded' then ' — عدم نیاز به اقدام ثبت شد'
-      else '' end
+      else '' end ||
+    case when coalesce(${followUps.outcome}, '') <> '' then ' — ' || ${followUps.outcome} else '' end
   )`;
   return db
     .select(
@@ -447,7 +453,7 @@ export function timelineMediaQuery(patientId: string, enabled = true, cursor?: T
     when 'video' then 'ویدئو'
     when 'clinical_photo' then 'عکس بالینی'
     else 'عکس' end`;
-  const summary = sql`case when ${attachments.isMissing} then 'فایل در دسترس نیست' else coalesce(nullif(${attachments.caption}, ''), nullif(${attachments.bodySite}, ''), ${attachments.mimeType}) end`;
+  const summary = sql`case when ${attachments.isMissing} then 'فایل در دسترس نیست' else coalesce(nullif(${attachments.transcript}, ''), nullif(${attachments.caption}, ''), nullif(${attachments.bodySite}, ''), ${attachments.mimeType}) end`;
   return db
     .select(
       fields('media', attachments.id, at, title, summary, {

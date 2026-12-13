@@ -36,12 +36,6 @@ jobs:
         working-directory: apps/mobile
         run: EXPO_OFFLINE=1 npx --no-install expo install --check
 
-      # Temporary formatter preview: CI runner has the pinned Prettier binary.
-      - name: Preview exact Prettier output for timeline files
-        run: |
-          npx --no-install prettier --write apps/mobile/src/features/timeline/logic.ts apps/mobile/src/features/timeline/queries.test.ts
-          git diff -- apps/mobile/src/features/timeline/logic.ts apps/mobile/src/features/timeline/queries.test.ts
-
       - name: Typecheck, lint, formatting, tests
         run: npm run check
 
