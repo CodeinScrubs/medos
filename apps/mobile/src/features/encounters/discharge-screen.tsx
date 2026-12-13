@@ -182,27 +182,27 @@ function DischargeForm({
                             ])}
                           </Consequence>
                           <ChipSelect
-                              label={`تصمیم برای ${item.title}`}
-                              options={options}
-                              value={decision?.action ?? null}
-                              onChange={(action) => {
-                                if (!action) return;
-                                const next: DischargeWorkDecision[] = workDecisions.filter(
-                                  (entry) => !(entry.kind === item.kind && entry.id === item.id),
-                                );
-                                next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
-                                change({ workDecisions: next });
-                              }}
-                              disabled={locked}
-                              layout="wrap"
-                              hint={
-                                item.kind === 'order'
-                                  ? 'این دستور بستری فقط با انتخاب شما پایان می‌یابد؛ نسخهٔ ترخیص جداگانه مدیریت می‌شود.'
-                                  : item.kind === 'task' && item.dueAt
-                                    ? 'تبدیل، موعد فعلی را نگه می‌دارد و یک پیگیری با کانال «سایر» می‌سازد.'
-                                    : undefined
-                              }
-                            />
+                            label={`تصمیم برای ${item.title}`}
+                            options={options}
+                            value={decision?.action ?? null}
+                            onChange={(action) => {
+                              if (!action) return;
+                              const next: DischargeWorkDecision[] = workDecisions.filter(
+                                (entry) => !(entry.kind === item.kind && entry.id === item.id),
+                              );
+                              next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
+                              change({ workDecisions: next });
+                            }}
+                            disabled={locked}
+                            layout="wrap"
+                            hint={
+                              item.kind === 'order'
+                                ? 'این دستور بستری فقط با انتخاب شما پایان می‌یابد؛ نسخهٔ ترخیص جداگانه مدیریت می‌شود.'
+                                : item.kind === 'task' && item.dueAt
+                                  ? 'تبدیل، موعد فعلی را نگه می‌دارد و یک پیگیری با کانال «سایر» می‌سازد.'
+                                  : undefined
+                            }
+                          />
                         </Column>
                       );
                     })}

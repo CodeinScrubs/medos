@@ -383,7 +383,7 @@ function applyDischargeWorkDecisions(
     selected.set(key, decision);
   }
   if (selected.size !== actionable.length || actionable.some((item) => !selected.has(`${item.kind}:${item.id}`)))
-    throw new Error('برای هر کار باز، پیگیری و کانسالت یک تصمیم لازم است.');
+    throw new Error('برای هر دستور بستری، کار باز، پیگیری و کانسالت یک تصمیم لازم است.');
 
   const effects: DischargeWorkEffects = { taskIds: [], followUpIds: [] };
   for (const item of actionable) {
@@ -393,9 +393,8 @@ function applyDischargeWorkDecisions(
       const order = tx
         .select()
         .from(orders)
-        .where(endingOrders(patientId, encounterId))
-        .all()
-        .find((row) => row.id === item.id);
+        .where(and(endingOrders(patientId, encounterId), eq(orders.id, item.id)))
+        .get();
       if (!order || order.encounterId !== item.encounterId)
         throw new Error('یکی از دستورهای بستری تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
       withClinicalHistory(tx, 'order', order.id, now, () =>
