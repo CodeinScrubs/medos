@@ -154,7 +154,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const work = await dischargeWorkQuery(patientId, target);
     const doc = await dischargeDocument(target);
     await expect(commitEncounterFormDraft(id, 'discharge', patientId, target, 0, doc, now, work)).rejects.toThrow(
-      'برای هر کار باز',
+      'برای هر دستور بستری',
     );
     expect(episodes().find((row) => row.id === target)?.isActive).toBe(true);
     expect(t.db.select().from(tasks).where(eq(tasks.id, task)).get()?.status).toBe('open');
@@ -198,7 +198,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const savedTask = t.db.select().from(tasks).where(eq(tasks.id, task)).get()!;
     expect(savedTask).toMatchObject({ status: 'cancelled', completedAt: now });
     expect(savedTask.reminderRevision).toBeGreaterThan(0);
-    const converted = t.db.select().from(followUps).all().find((row) => row.id !== followup)!;
+    const converted = t.db.select().from(followUps).all().find((row) => row.reason === 'Synthetic repeat test')!;
     expect(converted).toMatchObject({
       patientId,
       encounterId: null,
@@ -220,6 +220,7 @@ describe('unpublished episode input on migrated SQLite', () => {
       status: 'cancelled',
       completedAt: now,
     });
+    expect(t.db.select().from(followUps).where(eq(followUps.id, followupToCancel)).get()!.reminderRevision).toBeGreaterThan(0);
     expect(t.db.select().from(auditLog).where(eq(auditLog.action, 'encounter.workDisposition')).all()).toHaveLength(4);
   });
   it('requires a fresh preview after an existing task changes while retaining the written discharge draft', async () => {
