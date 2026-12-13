@@ -192,7 +192,7 @@ function DischargeForm({
                                 const next: DischargeWorkDecision[] = workDecisions.filter(
                                   (entry) => !(entry.kind === item.kind && entry.id === item.id),
                                 );
-                                next.push({ kind: item.kind, id: item.id, action });
+                                next.push({ kind: item.kind as DischargeWorkDecision['kind'], id: item.id, action });
                                 change({ workDecisions: next });
                               }}
                               disabled={locked}
