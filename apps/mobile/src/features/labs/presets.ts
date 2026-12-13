@@ -12,7 +12,7 @@
  * U/L, and a textbook default of 130 would flag every normal result. The user
  * types those ranges from their own lab's sheet.
  *
- * Ranges are adult-only. `rangesFor()` returns nothing for patients under 18
+ * Ranges are adult-only. `rangeFor()` returns nothing for patients under 18
  * or of unknown age, because paediatric norms differ enough (WBC, Hb, ALP,
  * creatinine) that an adult range would mislead.
  */

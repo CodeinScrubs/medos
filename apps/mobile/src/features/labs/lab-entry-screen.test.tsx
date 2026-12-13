@@ -700,8 +700,37 @@ describe('lab entry mounted intent and retained raw values', () => {
       expect.objectContaining({ value: '140', unit: 'g/L', refLow: null, refHigh: null, flag: null }),
     );
   });
+  it('removes an automatic clipboard range when backdating a sample across the adult birthday', async () => {
+    const id = await createPatient({ firstName: 'Synthetic', lastName: 'Sample', birthDate: '2008-10-08' });
+    mockParams = { id };
+    await render();
+    jest.mocked(Clipboard.getStringAsync).mockResolvedValue('FBS\t98\tmg/dL');
+    await invoke(() => button('چسباندن از اکسل').props.onPress());
+    const row = () => tree!.root.findAll((n) => n.props.row?.analyte === 'FBS')[0]!.props.row;
+    expect(row().presetRange).toBe(true);
+    await invoke(() =>
+      tree!.root
+        .findAllByType(ChipSelect)
+        .find((n) => n.props.label === 'زمان نمونه‌گیری')!
+        .props.onChange('custom'),
+    );
+    await invoke(() => input('تاریخ')!.props.onChangeText('1405/07/15'));
+    expect(row().refLow).toBeNull();
+    await invoke(() => save().props.onPress());
+    expect(current().values.find((item) => item.analyte === 'FBS')).toMatchObject({
+      value: '98',
+      refLow: null,
+      refHigh: null,
+      flag: null,
+    });
+  });
   it.each(['mmol/L', 'Mg/dL'])("keeps explicit unit %p without another unit's preset range", async (unit) => {
-    const id = await createPatient({ firstName: 'Synthetic', lastName: 'Unit', ageYears: 30, sex: 'female' });
+    const id = await createPatient({
+      firstName: 'Synthetic',
+      lastName: 'Unit',
+      birthDate: '1996-01-01',
+      sex: 'female',
+    });
     mockParams = { id };
     await render();
     jest.mocked(Clipboard.getStringAsync).mockResolvedValue(`FBS\t7\t${unit}`);
