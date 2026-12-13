@@ -434,23 +434,28 @@ function applyDischargeWorkDecisions(
       } else if (decision.action === 'cancel' || decision.action === 'convert') {
         let createdFollowUpId: string | null = null;
         if (decision.action === 'convert') {
-          createdFollowUpId = newId();
-          tx.insert(followUps)
-            .values({
-              id: createdFollowUpId,
-              ...stamps(now),
-              patientId,
-              encounterId: null,
-              dueAt: task.dueAt!,
-              reason: task.title,
-              channel: 'other',
-              status: 'pending',
-              priority: task.priority,
-              reminderRevision: 0,
-              reminderAppliedRevision: -1,
-            })
-            .run();
-          effects.followUpIds.push(createdFollowUpId);
+          if (!task.dueAt || !Number.isFinite(task.dueAt.getTime()) || !task.title.trim())
+            throw new Error('برای تبدیل کار به پیگیری، عنوان و موعد معتبر لازم است.');
+          const followUpId = newId();
+          createdFollowUpId = followUpId;
+          withClinicalHistory(tx, 'followup', followUpId, now, () =>
+            tx.insert(followUps)
+              .values({
+                id: followUpId,
+                ...stamps(now),
+                patientId,
+                encounterId: null,
+                dueAt: task.dueAt!,
+                reason: task.title,
+                channel: 'other',
+                status: 'pending',
+                priority: task.priority,
+                reminderRevision: 0,
+                reminderAppliedRevision: -1,
+              })
+              .run(),
+          );
+          effects.followUpIds.push(followUpId);
         }
         tx.update(tasks)
           .set({
