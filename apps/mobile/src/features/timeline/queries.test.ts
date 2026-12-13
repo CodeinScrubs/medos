@@ -377,6 +377,7 @@ describe('bounded clinical timeline', () => {
       title: 'عکس',
     });
   });
+
   it('reads SOAP content without adding separators for absent fields', () => {
     note('soap');
     t.db

@@ -51,11 +51,7 @@ export function timelinePage(rows: readonly TimelineRow[]) {
     }
     const recordedAtValid = row.recordedAt == null || Number.isFinite(row.recordedAt.getTime());
     if (!recordedAtValid) invalidDates += 1;
-    valid.push({
-      ...row,
-      at: row.at,
-      ...(recordedAtValid ? {} : { recordedAt: null }),
-    });
+    valid.push({ ...row, at: row.at, ...(recordedAtValid ? {} : { recordedAt: null }) });
   }
   valid.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { items: valid.slice(0, TIMELINE_PAGE_SIZE), hasMore: valid.length > TIMELINE_PAGE_SIZE, invalidDates };
