@@ -33,7 +33,7 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
-0.11.75/code 91 includes an additive migration (0034) for age estimates
+0.11.76/code 92 updates URI decoding only. 0.11.75/code 91 added migration (0034) for age estimates
 and lab range provenance. No archive format change. See the newest
 [handoff](HANDOFF.md) for the tested Android build and remaining limits.
 Opening an encounter resets active shift review. Rounds reuse the patient

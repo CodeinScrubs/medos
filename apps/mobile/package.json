@@ -1,7 +1,7 @@
 {
   "name": "@medos/mobile",
   "main": "expo-router/entry",
-  "version": "0.11.75",
+  "version": "0.11.76",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@noble/hashes": "^2.5.0",

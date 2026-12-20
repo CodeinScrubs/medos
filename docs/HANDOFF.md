@@ -1,5 +1,39 @@
 # Handoff log
 
+## 2026-12-20 — Use the upstream fixed URI decoder in Android 0.11.76
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Code 92 keeps Expo Router 57 and query-string 7. The 0.11.75 release
+  source map included the [affected decoder](https://github.com/advisories/GHSA-qr28-fpjm-wq7f).
+  query-string needs a callable CommonJS export. The fixed
+  decode-uri-component 0.5.1 package is ESM.
+- The private workspace in packages/uri-decoder exposes only the required
+  0.2.x interface. Its build metadata identifies the adapter. All decoding
+  goes through the exact upstream 0.5.1 npm alias in the lockfile. No
+  patching installed files or copying vendor code. Remove this workspace
+  and its workflow test when upgrading to a router without this dependency.
+- No schema, medical logic or backup changes since code 91.
+
+**Verified**
+- The 0.11.75 display fixes passed focused tests. The device showed an
+  acknowledged general note without scrolling and a cache-only backup
+  warning in history. Reopened and published one recovered note. The
+  installed release matched the signed APK and opened Shift and Backup.
+- Local npm dependency resolution and the workflow test confirm that the
+  router receives the upstream function. Persian text, plus, percent,
+  spaces and multiple parameters round-trip. See #59 for the final commit's
+  full test, Android bundle and physical acceptance results.
+
+**Not verified**
+- Offline Expo SDK checks and the online recommendation differ for the
+  development runner. Keep the existing Jest 30 integration for now. The
+  isolated Jest 29 comparison also timed out on a cold list test. Retest
+  tooling separately. Keep #21 open for the remaining acceptance gates.
+
+---
+
 ## 2026-12-20 — Verify the 0.11.75 ward upgrade on Android
 
 **Agent:** GPT-6 via Codex
