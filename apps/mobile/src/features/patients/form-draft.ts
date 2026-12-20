@@ -13,7 +13,14 @@ const fieldsSchema = z
     lastName: z.string(),
     sex: z.enum(['male', 'female', 'other']).nullable(),
     birthDateText: z.string(),
+    // Keep the old raw key so an interrupted pre-upgrade form remains readable.
     ageYears: z.string(),
+    ageUnit: z.enum(['year', 'month', 'week', 'day']).default('year'),
+    ageRecordedOn: z
+      .string()
+      .refine((value) => !!fromIsoDate(value))
+      .nullable()
+      .default(null),
     status: z.enum(['admitted', 'outpatient', 'followup', 'discharged', 'archived', 'deceased']),
     summary: z.string(),
     nationalId: z.string(),
@@ -41,6 +48,8 @@ export const PATIENT_FORM_LABELS: Record<keyof PatientFormFields, string> = {
   sex: 'جنسیت',
   birthDateText: 'تاریخ تولد',
   ageYears: 'سن',
+  ageUnit: 'واحد سن',
+  ageRecordedOn: 'تاریخ ثبت سن',
   status: 'وضعیت',
   summary: 'خلاصه‌ی یک‌خطی',
   nationalId: 'کد ملی',
@@ -59,6 +68,7 @@ export const PATIENT_FORM_LABELS: Record<keyof PatientFormFields, string> = {
 export function initialPatientFields(patient?: Patient): PatientFormFields {
   const date = fromIsoDate(patient?.birthDate);
   const j = date ? toJalali(date) : null;
+  const estimate = patient?.ageUnit && patient.ageUnit !== 'year' ? patient.ageEstimate : patient?.ageYears;
   return {
     firstName: patient?.firstName ?? '',
     lastName: patient?.lastName ?? '',
@@ -66,7 +76,9 @@ export function initialPatientFields(patient?: Patient): PatientFormFields {
     birthDateText: j
       ? toPersianDigits(`${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`)
       : '',
-    ageYears: patient?.ageYears != null ? String(patient.ageYears) : '',
+    ageYears: estimate != null ? String(estimate) : '',
+    ageUnit: patient?.ageUnit ?? 'year',
+    ageRecordedOn: patient?.ageRecordedOn ?? null,
     status: patient?.status ?? 'outpatient',
     summary: patient?.summary ?? '',
     nationalId: patient?.nationalId ?? '',
@@ -98,7 +110,7 @@ export function patientFormErrors(fields: PatientFormFields, now: Date): Patient
   const errors: PatientFormErrors = {};
   if (!fields.firstName.trim()) errors.firstName = 'نام لازم است';
   if (!fields.lastName.trim()) errors.lastName = 'نام خانوادگی لازم است';
-  if (!parseAgeYears(fields.ageYears).valid) errors.ageYears = 'سن را به سال کامل و غیرمنفی بنویسید';
+  if (!parseAgeYears(fields.ageYears).valid) errors.ageYears = 'سن را با عدد صحیح و غیرمنفی بنویسید';
   const date = validateDateInput(fields.birthDateText, { required: false, allowFuture: false, now });
   if (!date.valid)
     errors.birthDateText = date.reason === 'future' ? 'تاریخ تولد در آینده است' : 'تاریخ تولد معتبر نیست';
@@ -108,12 +120,16 @@ export function patientFormErrors(fields: PatientFormFields, now: Date): Patient
 /** Call only after validating current input. Base snapshots may include a historically future date. */
 export function patientFormValues(fields: PatientFormFields, now: Date) {
   const date = parseJalaliInput(fields.birthDateText, now);
+  const estimate = parseAgeYears(fields.ageYears).value;
   return {
     firstName: fields.firstName.trim(),
     lastName: fields.lastName.trim(),
     sex: fields.sex,
     birthDate: date ? toIsoDate(date) : null,
-    ageYears: parseAgeYears(fields.ageYears).value,
+    ageYears: fields.ageUnit === 'year' ? estimate : null,
+    ageEstimate: fields.ageUnit !== 'year' ? estimate : null,
+    ageUnit: estimate == null ? null : fields.ageUnit,
+    ageRecordedOn: estimate == null ? null : fields.ageRecordedOn,
     status: fields.status,
     summary: fields.summary.trim() || null,
     nationalId: toLatinDigits(fields.nationalId).replace(/\D/g, '') || null,
@@ -141,6 +157,11 @@ export function patientFormPatch(
   const base = patientFormValues(document.base, now);
   const desired = patientFormValues(document.fields, now);
   const latest = patientFormValues(initialPatientFields(current), now);
+  // A concurrent unit edit must never reinterpret a local magnitude or detach its date.
+  const ageKeys = ['ageYears', 'ageEstimate', 'ageUnit', 'ageRecordedOn'] as const;
+  const age = (row: PatientFormValues) => JSON.stringify(ageKeys.map((k) => row[k]));
+  if (age(desired) !== age(base) && age(latest) !== age(base) && age(latest) !== age(desired))
+    throw new PatientFormConflict();
   const patch: Partial<PatientFormValues> = {};
   for (const key of Object.keys(desired) as (keyof PatientFormValues)[]) {
     if (desired[key] === base[key]) continue;
@@ -164,6 +185,15 @@ export function rebasePatientForm(document: PatientFormDocument, current: Patien
   const fields = { ...base };
   for (const key of Object.keys(fields) as (keyof PatientFormFields)[]) {
     if (document.fields[key] !== document.base[key]) Object.assign(fields, { [key]: document.fields[key] });
+  }
+  if (
+    document.fields.ageYears !== document.base.ageYears ||
+    document.fields.ageUnit !== document.base.ageUnit ||
+    document.fields.ageRecordedOn !== document.base.ageRecordedOn
+  ) {
+    fields.ageYears = document.fields.ageYears;
+    fields.ageUnit = document.fields.ageUnit;
+    fields.ageRecordedOn = document.fields.ageRecordedOn;
   }
   return { version: 1, base, fields };
 }

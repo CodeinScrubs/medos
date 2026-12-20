@@ -1,8 +1,15 @@
 import type { Patient } from '@/db/schema';
-import { formatAge } from '@/lib/jalali';
-import { buildSearchText, joinLabels, normalizePersian, normalizePhone, parseDecimal } from '@/lib/persian';
+import { formatAge, formatJalali, fromIsoDate, toIsoDate } from '@/lib/jalali';
+import {
+  buildSearchText,
+  joinLabels,
+  normalizePersian,
+  normalizePhone,
+  parseDecimal,
+  toPersianDigits,
+} from '@/lib/persian';
 
-import { SEX_LABELS } from './labels';
+import { AGE_UNITS, SEX_LABELS } from './labels';
 
 /** Classify the whole entry and preserve qualified negatives such as NKDA. */
 export function allergyEntryTone(text: string | null | undefined): 'neutral' | 'success' | 'danger' {
@@ -58,12 +65,28 @@ export function patientSearchText(
 /** Statuses shown in the default "current" patient list. */
 export const CURRENT_STATUSES = ['admitted', 'outpatient', 'followup'] as const;
 
-/** This form's fallback age is whole years; never turn 24.5 into 245 or -1 into 1. */
+/** Reported age is a whole number in its selected unit; never turn 24.5 into 245 or -1 into 1. */
 export function parseAgeYears(input: string): { valid: boolean; value: number | null } {
   if (!input.trim()) return { valid: true, value: null };
   const value = parseDecimal(input);
   const valid = value !== null && Number.isSafeInteger(value) && value >= 0;
   return { valid, value: valid ? value : null };
+}
+
+type AgeRecord = Pick<Patient, 'birthDate' | 'ageYears'> &
+  Partial<Pick<Patient, 'ageEstimate' | 'ageUnit' | 'ageRecordedOn'>>;
+
+/** A reported age is a dated observation. Never extrapolate it or manufacture a DOB. */
+export function patientAge(p: AgeRecord, now: Date): string {
+  if (p.birthDate) return fromIsoDate(p.birthDate) ? formatAge(p.birthDate, null, now) : '—';
+  const unit = p.ageUnit ?? 'year';
+  const value = unit === 'year' ? p.ageYears : p.ageEstimate;
+  if (value == null || !Number.isSafeInteger(value) || value < 0 || !Object.hasOwn(AGE_UNITS, unit)) return '—';
+  const suffix = unit === 'year' ? 'ساله' : unit === 'month' ? 'ماهه' : unit === 'week' ? 'هفته‌ای' : 'روزه';
+  const at = p.ageRecordedOn;
+  if (at && (!fromIsoDate(at) || at > toIsoDate(now))) return '—';
+  const when = at && at !== toIsoDate(now) ? ` در ${formatJalali(at)}` : '';
+  return `حدود ${toPersianDigits(value)} ${suffix}${when}`;
 }
 
 /**
@@ -72,11 +95,8 @@ export function parseAgeYears(input: string): { valid: boolean; value: number | 
  * confirmed — two "Ahmad Karimi"s, 35 and 62, looked identical in the capture
  * picker, the shift picker and the duplicate warning.
  */
-export function patientIdentity(
-  p: Pick<Patient, 'birthDate' | 'ageYears' | 'sex' | 'fileNumber'>,
-  now: Date = new Date(),
-): string {
-  const age = formatAge(p.birthDate, p.ageYears, now);
+export function patientIdentity(p: AgeRecord & Pick<Patient, 'sex' | 'fileNumber'>, now: Date = new Date()): string {
+  const age = patientAge(p, now);
   return joinLabels([
     age !== '—' ? age : null,
     p.sex ? SEX_LABELS[p.sex] : null,
@@ -85,8 +105,6 @@ export function patientIdentity(
 }
 
 /** The picker line under a patient's name: identity first, then their one-line summary. */
-export function patientPickerSublabel(
-  p: Pick<Patient, 'birthDate' | 'ageYears' | 'sex' | 'fileNumber' | 'summary'>,
-): string | null {
+export function patientPickerSublabel(p: AgeRecord & Pick<Patient, 'sex' | 'fileNumber' | 'summary'>): string | null {
   return [patientIdentity(p), p.summary].filter(Boolean).join(' — ') || null;
 }

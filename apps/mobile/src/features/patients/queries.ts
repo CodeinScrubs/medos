@@ -104,6 +104,7 @@ export function possibleDuplicatesQuery(
     .select()
     .from(patients)
     .where(and(alive, clauses.length ? or(...clauses) : eq(patients.id, '')))
+    .orderBy(desc(patients.updatedAt), desc(patients.id))
     .limit(5);
 }
 

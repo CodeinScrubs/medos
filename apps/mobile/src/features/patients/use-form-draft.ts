@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 
@@ -10,6 +11,7 @@ import type { Patient, PatientFormDraft } from '@/db/schema';
 import { Autosave, type AutosaveState } from '@/lib/autosave';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { newId } from '@/lib/ids';
+import { toIsoDate } from '@/lib/jalali';
 
 import {
   decodePatientForm,
@@ -59,6 +61,7 @@ export function usePatientFormDraft(
 ) {
   const { generation } = useDatasetIntent(expectedGeneration);
   const router = useRouter();
+  const navigation = useNavigation();
   const now = useNow();
   const patientId = seed.patient?.id ?? null;
   const [document, setDocument] = useState(seed.document);
@@ -107,13 +110,16 @@ export function usePatientFormDraft(
 
   function change<K extends keyof PatientFormFields>(key: K, value: PatientFormFields[K]) {
     if (acting.current || completedId) return;
-    const next = { ...latest.current, fields: { ...latest.current.fields, [key]: value } };
+    const fields = { ...latest.current.fields, [key]: value };
+    if ((key === 'ageYears' || key === 'ageUnit') && value !== latest.current.fields[key])
+      fields.ageRecordedOn = fields.ageYears.trim() ? toIsoDate(new Date(now)) : null;
+    const next = { ...latest.current, fields };
     latest.current = next;
     setDocument(next);
     saver.change(next);
   }
   function begin() {
-    if (acting.current) return false;
+    if (acting.current || !navigation.isFocused()) return false;
     acting.current = true;
     setBusy(true);
     return true;
@@ -140,10 +146,15 @@ export function usePatientFormDraft(
     }
   }
   function navigate(id: string) {
+    if (!navigation.isFocused()) return;
     if (patientId) router.back();
     else router.replace({ pathname: '/patient/[id]', params: { id } });
   }
-  async function publish(allowDuplicate = false) {
+  async function publish(shiftId?: string, confirmedDuplicates?: readonly Patient[]) {
+    if (!navigation.isFocused()) {
+      end();
+      return;
+    }
     let savedId: string | null = null;
     try {
       await withDatasetWrite(generation, async () => {
@@ -152,7 +163,8 @@ export function usePatientFormDraft(
           patientId,
           persistence.revision(),
           new Date(now),
-          allowDuplicate,
+          confirmedDuplicates,
+          shiftId,
         );
         savedId = id;
         setCompletedId(id);
@@ -180,7 +192,7 @@ export function usePatientFormDraft(
               text: 'ثبت کن',
               onPress: () => {
                 answer(() => {
-                  void publish(true);
+                  void publish(shiftId, error.patients);
                 });
               },
             },
@@ -194,7 +206,7 @@ export function usePatientFormDraft(
       end();
     }
   }
-  async function save() {
+  async function save(shiftId?: string) {
     if (!begin()) return;
     if (completedId) {
       try {
@@ -220,10 +232,10 @@ export function usePatientFormDraft(
         if (patientId && persistence.revision() === 0) {
           await inspectPatientForm(patientId);
           end();
-          router.back();
+          if (navigation.isFocused()) router.back();
           return;
         }
-        await publish();
+        await publish(shiftId);
       });
     } catch (error) {
       setFailed(true);
@@ -275,6 +287,10 @@ export function usePatientFormDraft(
           onPress: () => {
             if (answered) return;
             answered = true;
+            if (!navigation.isFocused()) {
+              end();
+              return;
+            }
             void (async () => {
               try {
                 await withDatasetWrite(generation, async () => {
@@ -319,6 +335,10 @@ export function usePatientFormDraft(
           onPress: () => {
             if (answered) return;
             answered = true;
+            if (!navigation.isFocused()) {
+              end();
+              return;
+            }
             void (async () => {
               try {
                 await withDatasetWrite(generation, async () => {
@@ -326,7 +346,7 @@ export function usePatientFormDraft(
                   await discardPatientFormDraft(persistence.id(), patientId, persistence.revision());
                   saver.cancel();
                   end();
-                  router.back();
+                  if (navigation.isFocused()) router.back();
                 });
               } catch (error) {
                 alertError('حذف نشد', error);
@@ -357,7 +377,7 @@ export function usePatientFormDraft(
     loadStored,
     retry: () => perform(flushOrFail),
     close: () => {
-      if (!acting.current) router.back();
+      if (!acting.current && navigation.isFocused()) router.back();
       else notify('هنوز ثبت تمام نشده', 'تا پایان ثبت، این صفحه را باز نگه دارید.');
     },
   };

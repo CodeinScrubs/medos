@@ -6,14 +6,14 @@ import { Linking, Pressable, StyleSheet } from 'react-native';
 import { useDatasetIntent } from '@/components/dataset-intent';
 import { alertError, notify } from '@/components/feedback';
 import { Avatar, Badge, Card, Column, IconButton, Row, Text } from '@/components/ui';
+import { useNow } from '@/components/use-now';
 import type { Patient } from '@/db/schema';
 import { withDatasetWrite } from '@/lib/dataset-write';
-import { formatAge } from '@/lib/jalali';
 import { formatPhone, joinLabels, normalizePhone, toPersianDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
 import { PATIENT_STATUS, SEX_LABELS } from './labels';
-import { allergyEntryTone } from './logic';
+import { allergyEntryTone, patientAge } from './logic';
 import { setPatientStarred } from './queries';
 
 /**
@@ -27,7 +27,7 @@ export function PatientHeader({ patient }: { patient: Patient }) {
   const { generation } = useDatasetIntent();
   const { colors, spacing } = useTheme();
   const status = PATIENT_STATUS[patient.status];
-  const age = formatAge(patient.birthDate, patient.ageYears);
+  const age = patientAge(patient, new Date(useNow()));
 
   const meta = joinLabels([
     age !== '—' ? age : null,

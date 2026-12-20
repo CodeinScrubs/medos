@@ -1,12 +1,15 @@
 import { Button, Card, Column, Text } from '@/components/ui';
+import { formatJalali } from '@/lib/jalali';
 import { toLatinDigits } from '@/lib/persian';
 
 import { decodePatientForm, initialPatientFields, PATIENT_FORM_LABELS, type PatientFormFields } from './form-draft';
-import { PATIENT_STATUS, SEX_LABELS } from './labels';
+import { AGE_UNITS, PATIENT_STATUS, SEX_LABELS } from './labels';
 import type { PatientFormSeed, usePatientFormDraft } from './use-form-draft';
 
 function display(key: keyof PatientFormFields, value: PatientFormFields[keyof PatientFormFields]) {
   if (!value) return '—';
+  if (key === 'ageUnit') return AGE_UNITS[value as keyof typeof AGE_UNITS];
+  if (key === 'ageRecordedOn') return formatJalali(value);
   if (key === 'sex') return SEX_LABELS[value as keyof typeof SEX_LABELS];
   if (key === 'status') return PATIENT_STATUS[value as keyof typeof PATIENT_STATUS].label;
   return key === 'birthDateText' ? value : toLatinDigits(value);

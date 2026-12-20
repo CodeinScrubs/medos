@@ -3,6 +3,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { audit } from '@/db/audit';
 import { db, type DbTransaction } from '@/db/client';
 import { patientFormDrafts, patients, type Patient, type PatientFormDraft } from '@/db/schema';
+import { addPatientToShiftInTransaction } from '@/features/shifts/queries';
+import { formBasis } from '@/lib/form-document';
 import { softDelete, stamps, touch } from '@/lib/ids';
 
 import {
@@ -15,6 +17,7 @@ import {
   patientFormValues,
   type PatientFormDocument,
 } from './form-draft';
+import { CURRENT_STATUSES } from './logic';
 import { createPatientInTransaction, possibleDuplicatesQuery, updatePatientInTransaction } from './queries';
 
 export { PatientFormConflict } from './form-draft';
@@ -95,7 +98,8 @@ export async function commitPatientFormDraft(
   patientId: string | null,
   expectedRevision: number,
   now: Date,
-  allowDuplicate = false,
+  confirmedDuplicates?: readonly Patient[],
+  shiftId?: string,
 ): Promise<string> {
   return db.transaction((tx) => {
     const row = tx.select().from(patientFormDrafts).where(eq(patientFormDrafts.id, id)).get();
@@ -111,14 +115,21 @@ export async function commitPatientFormDraft(
     if (Object.keys(errors).length) throw new Error('اطلاعات فرم کامل یا معتبر نیست؛ پیش‌نویس نگه داشته شد.');
     let result: string;
     if (patientId) {
+      if (shiftId) throw new PatientFormConflict();
       const patch = patientFormPatch(document, currentPatient(tx, patientId), now);
       updatePatientInTransaction(tx, patientId, patch);
       result = patientId;
     } else {
       const input = patientFormValues(document.fields, now);
       const duplicates = possibleDuplicatesQuery(input.firstName, input.lastName, input.nationalId, tx).all();
-      if (duplicates.length && !allowDuplicate) throw new PatientDuplicateWarning(duplicates);
-      result = createPatientInTransaction(tx, input);
+      if (duplicates.length && formBasis(duplicates) !== formBasis(confirmedDuplicates ?? []))
+        throw new PatientDuplicateWarning(duplicates);
+      result = createPatientInTransaction(tx, input, now);
+      if (shiftId) {
+        if (!CURRENT_STATUSES.some((status) => status === input.status))
+          throw new Error('برای افزودن به شیفت، وضعیت بیمار باید جاری باشد.');
+        addPatientToShiftInTransaction(tx, shiftId, result);
+      }
     }
     tx.update(patientFormDrafts)
       .set({ committedPatientId: result, revision: row.revision + 1, ...softDelete(now) })

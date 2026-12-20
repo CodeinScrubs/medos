@@ -23,6 +23,7 @@ import {
   shiftQuery,
   shiftsQuery,
   shiftPatientsQuery,
+  shiftCandidatesQuery,
   shiftProgress,
   startShift,
   updateShiftPatient,
@@ -126,26 +127,44 @@ describe('a shift', () => {
     expect((await activeShiftWorkspaceQuery())[0]?.nextTask).toBeNull();
   });
 
-  it('hides a manually discharged patient without an episode and retains prior-shift work until readmission', async () => {
-    const earlier = await startShift();
-    const previousTask = await createTask({ patientId, title: 'Synthetic outstanding task', shiftId: earlier });
-    const shift = await startShift();
-    const member = await addPatientToShift(shift, patientId);
-    await updatePatient(patientId, { status: 'discharged' });
-    expect(activeShiftWorkspaceQuery().get()).toMatchObject({
-      discharged: true,
-      nextTask: { id: previousTask, status: 'open' },
-    });
-    await expect(setShiftPatientReviewed(member, true, null)).rejects.toThrow();
+  it.each(['discharged', 'archived', 'deceased'] as const)(
+    'keeps %s records and current members out of intake',
+    async (status) => {
+      const shift = await startShift();
+      expect(shiftCandidatesQuery(null).all()).toHaveLength(0);
+      expect(shiftCandidatesQuery(shift).get()?.patient.id).toBe(patientId);
+      const other = await createPatient({ firstName: 'Other', lastName: 'Record', status });
+      await expect(addPatientToShift(shift, other)).rejects.toThrow();
+      await addPatientToShift(shift, patientId);
+      expect(shiftCandidatesQuery(shift).all()).toHaveLength(0);
+      await updatePatient(patientId, { status: 'followup' });
+      expect(shiftCandidatesQuery(shift).all()).toHaveLength(0);
+    },
+  );
 
-    const episode = await openEncounter({ patientId, kind: 'admission' });
-    expect(activeShiftWorkspaceQuery().get()).toMatchObject({
-      discharged: false,
-      encounter: { id: episode },
-      member: { encounterId: null },
-      nextTask: null,
-    });
-  });
+  it.each(['discharged', 'archived', 'deceased'] as const)(
+    'hides a manually %s patient without an episode and retains prior-shift work until readmission',
+    async (status) => {
+      const earlier = await startShift();
+      const previousTask = await createTask({ patientId, title: 'Synthetic outstanding task', shiftId: earlier });
+      const shift = await startShift();
+      const member = await addPatientToShift(shift, patientId);
+      await updatePatient(patientId, { status });
+      expect(activeShiftWorkspaceQuery().get()).toMatchObject({
+        discharged: true,
+        nextTask: { id: previousTask, status: 'open' },
+      });
+      await expect(setShiftPatientReviewed(member, true, null)).rejects.toThrow();
+
+      const episode = await openEncounter({ patientId, kind: 'admission' });
+      expect(activeShiftWorkspaceQuery().get()).toMatchObject({
+        discharged: false,
+        encounter: { id: episode },
+        member: { encounterId: null },
+        nextTask: null,
+      });
+    },
+  );
 
   it('persists a checked round order without changing patient, task or encounter data', async () => {
     const shift = await startShift();

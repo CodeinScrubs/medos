@@ -3,12 +3,14 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { Avatar, Badge, Card, Column, Row, Text } from '@/components/ui';
+import { useNow } from '@/components/use-now';
 import type { Patient } from '@/db/schema';
-import { formatAge, formatRelativeTime } from '@/lib/jalali';
+import { formatRelativeTime } from '@/lib/jalali';
 import { joinLabels } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
 import { PATIENT_STATUS, SEX_LABELS } from './labels';
+import { patientAge } from './logic';
 
 /**
  * One row in the patient list.
@@ -20,7 +22,7 @@ import { PATIENT_STATUS, SEX_LABELS } from './labels';
 export function PatientCard({ patient, location }: { patient: Patient; location?: string | null }) {
   const { colors, spacing } = useTheme();
   const status = PATIENT_STATUS[patient.status];
-  const age = formatAge(patient.birthDate, patient.ageYears);
+  const age = patientAge(patient, new Date(useNow()));
 
   // Ward and bed come first for someone on a ward: on a round it is the field
   // that decides where to walk next, and looking it up meant opening the file.

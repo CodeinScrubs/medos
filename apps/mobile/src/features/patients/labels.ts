@@ -1,6 +1,8 @@
 import type { BadgeTone } from '@/components/ui';
 import type { Patient, PatientStatus } from '@/db/schema';
 
+export const AGE_UNITS = { year: 'سال', month: 'ماه', week: 'هفته', day: 'روز' } as const;
+
 /** Persian labels and display tone for every patient status. */
 export const PATIENT_STATUS: Record<PatientStatus, { label: string; tone: BadgeTone; short: string }> = {
   admitted: { label: 'بستری', tone: 'primary', short: 'بستری' },

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { auditLog, patientFormDrafts, patients } from '@/db/schema';
+import { activeShiftWorkspaceQuery, startShift } from '@/features/shifts/queries';
 import { newId, softDelete } from '@/lib/ids';
 import { fromJalali, toIsoDate } from '@/lib/jalali';
 import { useTestDatabase } from '@/test/db-client';
@@ -114,6 +115,61 @@ describe('durable raw patient forms', () => {
     expect(await commitPatientFormDraft(id, null, 1, now)).toBe(patientId);
     expect(await patientListQuery()).toHaveLength(1);
   });
+  it('enrolls a new patient only in the chosen live shift and preserves a stopped intake', async () => {
+    const original = await startShift();
+    const doc = fresh();
+    Object.assign(doc.fields, {
+      firstName: 'Synthetic',
+      lastName: 'Intake',
+      ageYears: '۱۲',
+      ageUnit: 'day',
+      ageRecordedOn: '2026-09-29',
+    });
+    const id = newId();
+    await savePatientFormDraft(id, null, doc, 0);
+    const current = await startShift();
+    await expect(commitPatientFormDraft(id, null, 1, now, undefined, original)).rejects.toThrow('شیفت');
+    expect(await patientListQuery()).toEqual([]);
+    expect(await patientFormDraftQuery(null)).toHaveLength(1);
+    const patientId = await commitPatientFormDraft(id, null, 1, now, undefined, current);
+    expect(await commitPatientFormDraft(id, null, 1, now, undefined, current)).toBe(patientId);
+    const rows = await activeShiftWorkspaceQuery();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      member: { shiftId: current, patientId },
+      patient: {
+        id: patientId,
+        ageYears: null,
+        ageEstimate: 12,
+        ageUnit: 'day',
+        ageRecordedOn: '2026-09-29',
+        birthDate: null,
+      },
+      encounter: null,
+    });
+  });
+  it('does not mix age measurements when a second editor changes units', async () => {
+    const { patientId, document } = await edit();
+    document.fields.ageYears = '3';
+    document.fields.ageUnit = 'month';
+    document.fields.ageRecordedOn = '2026-09-28';
+    await savePatientFormDraft('age', patientId, document, 0);
+    await updatePatient(patientId, { ageEstimate: 2, ageUnit: 'week', ageRecordedOn: '2026-09-29' });
+    await expect(commitPatientFormDraft('age', patientId, 1, now)).rejects.toBeInstanceOf(PatientFormConflict);
+    const current = (await patientQuery(patientId))[0]!;
+    expect(rebasePatientForm(document, current).fields).toMatchObject({
+      ageYears: '3',
+      ageUnit: 'month',
+      ageRecordedOn: '2026-09-28',
+    });
+    expect(current.ageUnit).toBe('week');
+  });
+  it('reads an old raw age in years without inventing its observation date', () => {
+    const original = fresh();
+    original.fields.ageYears = '12';
+    const body = JSON.stringify(original, (k, v) => (['ageUnit', 'ageRecordedOn'].includes(k) ? undefined : v));
+    expect(decodePatientForm(body).fields).toMatchObject({ ageYears: '12', ageUnit: 'year', ageRecordedOn: null });
+  });
   it('rolls back insertion when draft retirement fails', async () => {
     const document = fresh();
     Object.assign(document.fields, { firstName: 'New', lastName: 'Patient' });
@@ -214,8 +270,12 @@ describe('durable raw patient forms', () => {
     await savePatientFormDraft(id, null, document, 0);
     await expect(commitPatientFormDraft(id, null, 1, now)).rejects.toBeInstanceOf(PatientDuplicateWarning);
     expect(await patientListQuery()).toHaveLength(1);
-    const result = await commitPatientFormDraft(id, null, 1, now, true);
-    expect(await commitPatientFormDraft(id, null, 1, now, true)).toBe(result);
+    const shown = await patientListQuery();
+    await updatePatient(shown[0]!.id, { fileNumber: 'changed' });
+    await expect(commitPatientFormDraft(id, null, 1, now, shown)).rejects.toBeInstanceOf(PatientDuplicateWarning);
+    const confirmed = await patientListQuery();
+    const result = await commitPatientFormDraft(id, null, 1, now, confirmed);
+    expect(await commitPatientFormDraft(id, null, 1, now, confirmed)).toBe(result);
     expect(await patientListQuery()).toHaveLength(2);
   });
   it('keeps a final draft for a deleted target without reviving or editing the patient', async () => {

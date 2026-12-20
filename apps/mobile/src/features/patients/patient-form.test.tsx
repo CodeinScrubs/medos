@@ -4,7 +4,8 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { ErrorNotice } from '@/components/error-notice';
 import { alertError } from '@/components/feedback';
-import { Button, Input } from '@/components/ui';
+import { Button, Input, Segmented } from '@/components/ui';
+import { activeShiftWorkspaceQuery, startShift } from '@/features/shifts/queries';
 import { DatasetBusyError, DatasetChangedError } from '@/lib/dataset-write';
 import { databaseRows, replacementFailure, snapshotDataset } from '@/test/dataset-snapshot';
 import { useTestDatabase } from '@/test/db-client';
@@ -17,6 +18,8 @@ import { PatientForm } from './patient-form';
 import { createPatient, patientListQuery, patientQuery, updatePatient } from './queries';
 
 let mockFlush: (() => Promise<boolean>) | null;
+let mockFocused = true;
+jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ isFocused: () => mockFocused }) }));
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockListeners = new Set<(event: { tableName: string }) => void>();
@@ -58,10 +61,10 @@ const input = (label: string) => tree!.root.findAllByType(Input).find((node) => 
 async function settle() {
   for (let i = 0; i < 45; i++) await Promise.resolve();
 }
-async function mount(edit = false) {
+async function mount(edit = false, shiftId?: string) {
   const patient = edit ? (await patientQuery(patientId))[0] : undefined;
   await act(async () => {
-    tree = create(<PatientForm patient={patient} />);
+    tree = create(<PatientForm patient={patient} shiftId={shiftId} />);
     await settle();
   });
 }
@@ -102,6 +105,7 @@ beforeEach(async () => {
     birthDate: '2001-08-03',
   });
   mockFlush = null;
+  mockFocused = true;
   mockBack.mockReset();
   mockReplace.mockReset();
   mockListeners.clear();
@@ -144,6 +148,47 @@ describe('patient form persistence and publication', () => {
     await unmount();
     await mount();
     expect(input('نام').props.value).toBe('Partial');
+  });
+  it('keeps an infant age through draft recovery and joins the chosen shift just once', async () => {
+    const shift = await startShift();
+    await mount(false, shift);
+    await type('نام', 'Quick');
+    await type('نام خانوادگی', 'Infant');
+    await type('سن', '۳');
+    await act(async () => {
+      tree!.root
+        .findAllByType(Segmented)
+        .find((node) => node.props.label?.startsWith('سن تقریبی'))!
+        .props.onChange('month');
+      await settle();
+      await mockFlush!();
+    });
+    await unmount();
+    await mount(false, shift);
+    await click('ثبت و افزودن به شیفت');
+    expect(await activeShiftWorkspaceQuery()).toMatchObject([
+      {
+        member: { shiftId: shift },
+        patient: { ageUnit: 'month', ageEstimate: 3, ageRecordedOn: '2026-09-30', ageYears: null, birthDate: null },
+      },
+    ]);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+  });
+  it('does not act on a duplicate confirmation left under another screen', async () => {
+    await mount();
+    await type('نام', 'Synthetic');
+    await type('نام خانوادگی', 'Patient');
+    await click('ثبت بیمار');
+    mockFocused = false;
+    await act(async () => {
+      jest
+        .mocked(Alert.alert)
+        .mock.calls.at(-1)![2]!
+        .find((item) => item.text === 'ثبت کن')!.onPress!();
+      await settle();
+    });
+    expect(await patientListQuery()).toHaveLength(1);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
   it('captures the latest keystroke on immediate Save and blocks repeated submission', async () => {
     await mount();
