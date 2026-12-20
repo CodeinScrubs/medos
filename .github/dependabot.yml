@@ -22,7 +22,23 @@ updates:
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: '@shopify/flash-list'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # Coordinate major changes with the CI Node version and ESLint plugins.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
     groups:
+      # Expo checks exact versions for these packages, even on patch releases.
+      # Keep those proposals out of the otherwise compatible runtime batch.
+      sdk-pins:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@shopify/flash-list'
+          - 'react-native-keyboard-controller'
+          - 'react-native-reanimated'
+          - 'react-native-svg'
+          - 'react-native-worklets'
       tooling:
         dependency-type: development
         update-types:
