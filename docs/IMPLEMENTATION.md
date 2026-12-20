@@ -54,6 +54,9 @@ acceptance remains pending.
   writing. A change to a reviewed item requires a fresh choice. Ending an
   inpatient order does not reconcile home or discharge medication.
   See [result stages](validation-0.11.72.md).
+- Automatic lab limits use birth date and sample date. Review manually entered
+  limits and older drafts against the source report. A whole-year estimate
+  has no observation date and cannot establish historical age.
 - Lab series use recorded contexts. Historical strict reference operators cannot
   be recovered from numeric endpoints. Review legacy limits against the report.
 - The timeline includes vitals, orders, tasks, follow-ups, captures and

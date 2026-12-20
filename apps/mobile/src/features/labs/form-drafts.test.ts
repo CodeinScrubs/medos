@@ -13,6 +13,8 @@ import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 
 import {
+  changeSampleDate,
+  sampleContext,
   decodeLabForm,
   encodeLabForm,
   initialLabForm,
@@ -80,6 +82,35 @@ async function panel() {
 }
 
 describe('raw laboratory drafts and atomic publication on migrated SQLite', () => {
+  it('drops only automatic limits when the sample predates the adult birthday', () => {
+    const patient = { birthDate: '2008-10-08', sex: null };
+    const fields = document().fields;
+    const manual = fields.rows[0]!;
+    const auto = { ...manual, key: newId(), unit: 'mEq/L', presetRange: true as const };
+    fields.rows.push(auto);
+    expect(sampleContext(patient, fields.date.dateText, now).ageYears).toBe(18);
+    const changed = changeSampleDate(fields, { dateText: '1405/07/15' }, patient, now);
+    expect(sampleContext(patient, changed.date.dateText, now).ageYears).toBe(17);
+    const restored = changeSampleDate(changed, fields.date, patient, now);
+    expect(restored.rows[1]).toEqual(auto);
+    expect(changed.rows[0]).toBe(manual);
+    expect(changed.rows[1]).toMatchObject({ refLow: null, refHigh: null });
+    expect(sampleContext(patient, '1405/07/', now).ageYears).toBeNull();
+    expect(sampleContext({ birthDate: null, sex: null }, fields.date.dateText, now).ageYears).toBeNull();
+  });
+  it('rechecks the current birth date before publishing automatic limits and preserves the draft on conflict', async () => {
+    const raw = document();
+    raw.fields.rows[0] = { ...raw.fields.rows[0]!, unit: 'mEq/L', presetRange: true };
+    t.db.update(patients).set({ birthDate: '2008-10-08' }).run();
+    await saveLabFormDraft('age', patientId, null, raw, 0);
+    t.db.update(patients).set({ birthDate: '2008-10-09' }).run();
+    await expect(commitLabFormDraft('age', patientId, null, 1, now)).rejects.toThrow('اطلاعات بیمار');
+    expect(clinical().panels).toHaveLength(0);
+    expect(draft().deletedAt).toBeNull();
+    t.db.update(patients).set({ birthDate: '2008-10-08' }).run();
+    await commitLabFormDraft('age', patientId, null, 1, now);
+    expect(clinical().values[0]).toMatchObject({ refLow: 3.5, refHigh: 5.1 });
+  });
   it('publishes legacy drafts and preserves specimen and method across a subsequent edit', async () => {
     const panelId = await panel();
     const legacy = document(panelId);
@@ -131,7 +162,7 @@ describe('raw laboratory drafts and atomic publication on migrated SQLite', () =
     await expect(commitLabFormDraft('draft', patientId, null, 1, now)).rejects.toThrow('عدد');
     raw.fields.rows[0]!.value = '>5.8';
     raw.fields.rangeEditor = { id: 'range-session', rowKey: raw.fields.rows[0]!.key, text: '135-' };
-    expect(() => labFormValues(raw, now, false)).toThrow('محدوده');
+    expect(() => labFormValues(raw, now, false, { birthDate: null, sex: null })).toThrow('محدوده');
     raw.fields.rangeEditor = null;
     await saveLabFormDraft('draft', patientId, null, raw, 1);
     const id = await commitLabFormDraft('draft', patientId, null, 2, now);

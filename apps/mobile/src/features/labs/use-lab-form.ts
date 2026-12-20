@@ -140,7 +140,7 @@ export function useLabForm(seed: LabFormRows, onReset: (rows: LabFormRows) => vo
     return perform(async () => {
       if (!published.current) {
         try {
-          labFormValues(latest.current, new Date(now), hasPhoto);
+          labFormValues(latest.current, new Date(now), hasPhoto, context.patient);
         } catch (e) {
           notify('آزمایش ثبت نشد', safeErrorMessage(e, 'ورودی‌ها را بررسی کنید.'));
           return;

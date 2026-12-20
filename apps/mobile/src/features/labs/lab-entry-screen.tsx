@@ -20,13 +20,20 @@ import { useLive } from '@/db/use-live';
 import { entityAttachmentsQuery } from '@/features/attachments/queries';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { newId } from '@/lib/ids';
-import { ageInYears, formatJalaliDateTime } from '@/lib/jalali';
+import { formatJalaliDateTime } from '@/lib/jalali';
 import { toLatinDigits, toPersianDigits } from '@/lib/persian';
 import { mediaUri } from '@/platform/media';
 import { useTheme } from '@/theme';
 
 import { computeFlag, FLAG_LABEL, flagTone, formatRange, parseLabValue, parseRangeInput } from './flags';
-import { decodeLabForm, initialLabForm, labDisplayDate, type LabEntryRow as EntryRow } from './form-draft';
+import {
+  changeSampleDate,
+  sampleContext,
+  decodeLabForm,
+  initialLabForm,
+  labDisplayDate,
+  type LabEntryRow as EntryRow,
+} from './form-draft';
 import { labFormBasis, labFormQuery, type LabFormRows } from './form-draft-queries';
 import { isUnreadableNumber, parsePastedTable, sameLabUnitLabel } from './logic';
 import { analyteDef, LAB_PRESETS, rangeFor } from './presets';
@@ -138,10 +145,7 @@ function LabEntry({
   const [pasting, setPasting] = useState(false);
   const dateValidation = useDateValidation();
   const editingRange = rows.find((r) => r.key === rangeEditor?.rowKey) ?? null;
-  const rangeContext = {
-    sex: patient?.sex ?? null,
-    ageYears: ageInYears(patient.birthDate, patient.ageYears, now),
-  };
+  const rangeContext = sampleContext(patient, editing.form.date.dateText, now);
 
   // A photo of the sheet, when transcribing values into a photo-only panel.
   const { data: sheetPhotos } = useLive(entityAttachmentsQuery('lab_panel', panel?.id ?? ''), [panel?.id]);
@@ -151,16 +155,18 @@ function LabEntry({
     if (!preset) return;
 
     editing.change((fields) => {
+      const context = sampleContext(patient, fields.date.dateText, now);
       const have = new Set(fields.rows.map((r) => r.analyte.toLowerCase()));
       const added = preset.analytes
         .filter((a) => !have.has(a.analyte.toLowerCase()))
         .map((a): EntryRow => {
-          const range = rangeFor(a, rangeContext);
+          const range = rangeFor(a, context);
           return {
             key: newId(),
             analyte: a.analyte,
             value: '',
             unit: a.unit ?? null,
+            presetRange: range ? true : undefined,
             refLow: range?.low ?? null,
             refHigh: range?.high ?? null,
             notes: null,
@@ -235,6 +241,7 @@ function LabEntry({
         let rangesNotApplied = 0;
         editing.change((fields) => {
           applied = true;
+          const context = sampleContext(patient, fields.date.dateText, now);
           const next = [...fields.rows];
           for (const [analyte, value, unit] of lines) {
             const name = analyte.toLowerCase();
@@ -259,6 +266,7 @@ function LabEntry({
                 value,
                 // An explicit clipboard unit belongs to its value, not the old row.
                 unit: unit ?? existing.unit,
+                presetRange: unitChanged ? undefined : existing.presetRange,
                 refLow: unitChanged ? null : existing.refLow,
                 refHigh: unitChanged ? null : existing.refHigh,
               };
@@ -266,7 +274,7 @@ function LabEntry({
             }
             const def = analyteDef(analyte);
             const pastedUnit = unit ?? def?.unit ?? null;
-            const presetRange = rangeFor(def, rangeContext);
+            const presetRange = rangeFor(def, context);
             const range = sameLabUnitLabel(pastedUnit, def?.unit) ? presetRange : null;
             if (!range && presetRange && (presetRange.low != null || presetRange.high != null)) rangesNotApplied++;
             next.push({
@@ -274,6 +282,7 @@ function LabEntry({
               analyte: def?.analyte ?? analyte,
               value,
               unit: pastedUnit,
+              presetRange: range ? true : undefined,
               refLow: range?.low ?? null,
               refHigh: range?.high ?? null,
               notes: null,
@@ -381,7 +390,7 @@ function LabEntry({
           label="زمان نمونه‌گیری"
           value={collectedAt}
           rawInput={editing.form.date}
-          onRawInputChange={(patch) => editing.change((fields) => ({ ...fields, date: { ...fields.date, ...patch } }))}
+          onRawInputChange={(patch) => editing.change((fields) => changeSampleDate(fields, patch, patient, now))}
           direction="past"
           withTime
         />
@@ -474,9 +483,12 @@ function LabEntry({
           </Card>
         )}
 
-        {rows.length > 0 && rangeContext.ageYears != null && rangeContext.ageYears < 18 && (
+        {rows.length > 0 && (rangeContext.ageYears == null || rangeContext.ageYears < 18) && (
           <Text variant="tiny" color="warning">
-            بیمار زیر ۱۸ سال است؛ محدوده‌ی نرمال پیش‌فرض گذاشته نشد. محدوده را از برگه‌ی آزمایشگاه وارد کنید.
+            {rangeContext.ageYears == null
+              ? 'سن در روز نمونه‌گیری مشخص نیست.'
+              : 'سن در روز نمونه‌گیری کمتر از ۱۸ سال است.'}{' '}
+            محدوده را از برگهٔ آزمایشگاه وارد کنید.
           </Text>
         )}
 
@@ -586,7 +598,9 @@ function LabEntry({
                 : {
                     ...fields,
                     rows: fields.rows.map((r) =>
-                      r.key === editingRange.key ? { ...r, refLow: parsed.low, refHigh: parsed.high } : r,
+                      r.key === editingRange.key
+                        ? { ...r, presetRange: undefined, refLow: parsed.low, refHigh: parsed.high }
+                        : r,
                     ),
                     rangeEditor: null,
                   },
