@@ -105,6 +105,7 @@ export type LabValueInput = {
   unit?: string | null;
   refLow?: number | null;
   refHigh?: number | null;
+  presetRange?: boolean | null;
   notes?: string | null;
 };
 
@@ -136,6 +137,7 @@ function valueRows(panelId: string, patientId: string, values: LabValueInput[], 
         unit: v.unit ?? null,
         refLow: v.refLow ?? null,
         refHigh: v.refHigh ?? null,
+        presetRange: v.presetRange ?? null,
         flag: computeFlag(parsed, v.refLow, v.refHigh),
         notes: v.notes ?? null,
         sortOrder: i,

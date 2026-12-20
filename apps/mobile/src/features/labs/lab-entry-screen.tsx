@@ -17,7 +17,6 @@ import { Button, Card, Column, Divider, Input, Row, Screen, SectionHeader, Text 
 import { useDateValidation } from '@/components/use-date-validation';
 import { useNow } from '@/components/use-now';
 import { useLive } from '@/db/use-live';
-import { entityAttachmentsQuery } from '@/features/attachments/queries';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { newId } from '@/lib/ids';
 import { formatJalaliDateTime } from '@/lib/jalali';
@@ -34,7 +33,7 @@ import {
   labDisplayDate,
   type LabEntryRow as EntryRow,
 } from './form-draft';
-import { labFormBasis, labFormQuery, type LabFormRows } from './form-draft-queries';
+import { labFormBasis, labFormQuery, labSheetPhotosQuery, type LabFormRows } from './form-draft-queries';
 import { isUnreadableNumber, parsePastedTable, sameLabUnitLabel } from './logic';
 import { analyteDef, LAB_PRESETS, rangeFor } from './presets';
 import { useLabForm } from './use-lab-form';
@@ -148,7 +147,11 @@ function LabEntry({
   const rangeContext = sampleContext(patient, editing.form.date.dateText, now);
 
   // A photo of the sheet, when transcribing values into a photo-only panel.
-  const { data: sheetPhotos } = useLive(entityAttachmentsQuery('lab_panel', panel?.id ?? ''), [panel?.id]);
+  const {
+    data: sheetPhotos,
+    error: sheetError,
+    retry: retrySheet,
+  } = useLive(labSheetPhotosQuery(patient.id, panel?.id ?? ''), [patient.id, panel?.id]);
 
   function addPreset(key: string) {
     const preset = LAB_PRESETS.find((p) => p.key === key);
@@ -362,6 +365,7 @@ function LabEntry({
             disabled={saving}
           />
         ) : null}
+        <ErrorNotice error={sheetError} what="عکس برگه" onRetry={retrySheet} />
         {sheetPhotos && sheetPhotos.length > 0 && (
           <Column gap="xs">
             <Text variant="captionStrong" color="textMuted">
@@ -749,7 +753,10 @@ function LabRowEditor({
           ) : null}
           <Pressable onPress={onEditRange} hitSlop={6} disabled={disabled} accessibilityRole="button">
             <Text variant="tiny" color="textFaint" ltr>
-              {[row.custom ? null : row.unit, range ? `ref ${range}` : row.qualitative ? null : 'no ref range']
+              {[
+                row.custom ? null : row.unit,
+                range ? `${row.presetRange ? 'پیشنهادی' : 'ref'} ${range}` : row.qualitative ? null : 'no ref range',
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </Text>

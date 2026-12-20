@@ -69,6 +69,7 @@ const baseSchema = z
           refHigh: z.number().nullable(),
           notes: z.string().nullable(),
           sortOrder: z.number().int(),
+          presetRange: z.literal(true).optional(),
         })
         .strict(),
     ),
@@ -117,6 +118,7 @@ export function labFormBase(panel: LabPanel, values: LabValue[]): NonNullable<La
         refHigh: v.refHigh,
         notes: v.notes,
         sortOrder: v.sortOrder,
+        ...(v.presetRange ? { presetRange: true as const } : {}),
       })),
   };
 }
@@ -137,6 +139,7 @@ export function initialLabForm(
       refLow: v.refLow,
       refHigh: v.refHigh,
       notes: v.notes,
+      ...(v.presetRange ? { presetRange: true as const } : {}),
       qualitative: Boolean(analyteDef(v.analyte)?.qualitative),
       custom: !analyteDef(v.analyte),
     })),
@@ -221,7 +224,7 @@ export function labFormValues(document: LabFormDocument, now: Date, hasPhoto: bo
   const context = sampleContext(patient, f.date.dateText, now);
   if (
     f.rows.some((row) => {
-      if (!row.presetRange || (row.refLow == null && row.refHigh == null)) return false;
+      if (!row.value.trim() || !row.presetRange || (row.refLow == null && row.refHigh == null)) return false;
       const range = presetForRow(row, context);
       return !range || row.refLow !== range.low || row.refHigh !== range.high;
     })
@@ -247,7 +250,8 @@ export function labFormValues(document: LabFormDocument, now: Date, hasPhoto: bo
     method: f.method?.trim() || null,
     notes: f.notes.trim() || null,
     source: document.base?.source ?? ('manual' as const),
-    values: f.rows.map(({ analyte, value, unit, refLow, refHigh, notes }) => ({
+    values: f.rows.map(({ analyte, value, unit, refLow, refHigh, notes, presetRange }) => ({
+      presetRange: presetRange && (refLow != null || refHigh != null) ? true : null,
       analyte,
       value,
       unit,

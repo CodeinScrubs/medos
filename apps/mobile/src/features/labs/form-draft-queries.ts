@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { audit } from '@/db/audit';
 import { db, type DbTransaction } from '@/db/client';
@@ -16,6 +16,25 @@ import {
   type LabFormDocument,
 } from './form-draft';
 import { createLabPanelInTransaction, updateLabPanelInTransaction } from './queries';
+
+// The editor and its final write must agree on what makes an otherwise empty
+// panel a photo-only record. A voice note or another patient's file never does.
+export function labSheetPhotosQuery(patientId: string, panelId: string, reader: Pick<typeof db, 'select'> = db) {
+  return reader
+    .select()
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.entityType, 'lab_panel'),
+        eq(attachments.entityId, panelId),
+        eq(attachments.patientId, patientId),
+        inArray(attachments.kind, ['lab_sheet', 'photo']),
+        eq(attachments.isMissing, false),
+        isNull(attachments.deletedAt),
+      ),
+    )
+    .orderBy(desc(attachments.capturedAt));
+}
 
 const openTarget = (patientId: string, panelId: string | null) =>
   and(
@@ -191,20 +210,7 @@ export async function commitLabFormDraft(
           .get()
       )
         throw new LabFormConflict();
-      const hasPhoto = !!(
-        panelId &&
-        tx
-          .select({ id: attachments.id })
-          .from(attachments)
-          .where(
-            and(
-              eq(attachments.entityType, 'lab_panel'),
-              eq(attachments.entityId, panelId),
-              isNull(attachments.deletedAt),
-            ),
-          )
-          .get()
-      );
+      const hasPhoto = !!(panelId && labSheetPhotosQuery(patientId, panelId, tx).limit(1).get());
       const payload = labFormValues(document, now, hasPhoto, rows[0].patient);
       if (panelId) updateLabPanelInTransaction(tx, panelId, payload, now);
       const result = panelId ?? createLabPanelInTransaction(tx, { patientId, ...payload }, now, draft.encounterId);
