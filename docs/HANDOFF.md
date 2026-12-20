@@ -1,5 +1,45 @@
 # Handoff log
 
+## 2026-12-20 — Verify the 0.11.75 ward upgrade on Android
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Create the chart and shift slot together, or keep the draft. Recheck
+  duplicates and the target shift. Keep closed slots out of intake and the
+  live deck while retaining access to outstanding patient tasks.
+- Migration 0034 adds nullable reported age, unit, observation day and lab
+  limit provenance. Keep older estimates undated. Recheck new suggested
+  limits on sample date edits. Only matching, present sheet photos can
+  support a panel without values. The archive format is unchanged.
+- Reject a discharge before admission or order start at input precision.
+  Preserve date-only uncertainty and guard delayed navigation.
+- Take 15 compatible updates from #56, isolating seven Expo pins. Keep
+  Node types and ESLint major upgrades coordinated with the toolchain.
+
+**Verified**
+- Typecheck, ESLint, Expo version check and migration regeneration.
+  The stronger time checks found fixtures using wall time for historical
+  orders. Fixed the fixtures and verified the 26 history tests. See the
+  integration PR for full check, bundle and CodeQL results.
+- Signed arm64 code 91, matching JS bundle in release and isolated QA.
+  Physical QA in-place upgrade from code 90 preserved every prior field
+  across 12 synthetic tables. Integrity and foreign-key checks passed.
+  Traversed 40 different active charts and wrapped with no new review
+  marks. The two discharged members stayed hidden and the open task
+  remained accessible. Selected ABG and VBG separately (3 and 2 of 6).
+- Force-stopped QA after draft acknowledgment. Reopened a 12-day estimate
+  and saved exactly one new chart and slot, without fabricating an admission
+  or DOB. No repeat offer in intake. No matching Android crash entries.
+
+**Not verified**
+- No guarantee for unacknowledged keystrokes, power loss, low storage,
+  provider or key loss, a second-device restore, or clinical interpretation.
+  See [remaining work](IMPLEMENTATION.md) and #21. Use the signed release
+  for real work. QA contains synthetic records and is debuggable.
+
+---
+
 ## 2026-12-14 — Use sample-day age for automatic lab ranges
 
 **Agent:** GPT-6 via Codex

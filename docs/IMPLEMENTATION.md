@@ -33,16 +33,16 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
-0.11.75/code 91 is a source candidate. Opening an encounter resets the active
-shift review for that patient. Rounds reuse the patient snapshot, and a tie
-at the latest sample time keeps every flagged result available for review.
-Backup key and setting failures now offer retry. No migration or archive
-format change. The last documented device checkpoint is
-[0.11.74](bedside-audit-0.11.73.md).
+0.11.75/code 91 includes an additive migration (0034) for age estimates
+and lab range provenance. No archive format change. See the newest
+[handoff](HANDOFF.md) for the tested Android build and remaining limits.
+Opening an encounter resets active shift review. Rounds reuse the patient
+snapshot. Ties at the latest sample time preserve all flagged results.
+Backup key and setting failures offer retry.
 
 [#51](https://github.com/CodeinScrubs/medos/pull/51) expanded the patient
-timeline with source and encounter lineage. CI and CodeQL passed. Native
-acceptance remains pending.
+timeline with source and encounter lineage. CI and CodeQL passed. Full
+native timeline acceptance remains pending.
 
 ### Remaining work from [#21](https://github.com/CodeinScrubs/medos/issues/21)
 
@@ -55,24 +55,27 @@ acceptance remains pending.
   inpatient order does not reconcile home or discharge medication.
   See [result stages](validation-0.11.72.md).
 - Automatic lab limits use birth date and sample date. Review manually entered
-  limits and older drafts against the source report. A whole-year estimate
-  has no observation date and cannot establish historical age.
+  limits and older drafts against the source report. New automatic ranges
+  retain their origin through edits. Unmarked limits stay as recorded.
+  New reported ages have a unit and observation date. Legacy estimates
+  remain undated. No estimate substitutes for a birth date.
 - Lab series use recorded contexts. Historical strict reference operators cannot
   be recovered from numeric endpoints. Review legacy limits against the report.
 - The timeline includes vitals, orders, tasks, follow-ups, captures and
   media with source/recorded-time metadata. Shift handoff timestamps, transfer
-  events and every historical result-stage transition remain open. Structured
-  pediatric estimates, growth references and reversible audio editing need
+  events and every historical result-stage transition remain open. Gestational
+  and corrected ages, growth references and reversible audio editing need
   separate implementation and review.
-- Test the candidate on isolated Android data before release. Include transfer
-  after review, provider loss, key access, interrupted writes, and restore on a
-  second device. Automatic backup checks run on launch and foreground return.
+- A physical QA upgrade and 40-chart round passed on code 91. Still verify
+  transfer after review, provider loss, key access, interrupted writes, and
+  restore on a second device. Automatic backup checks run on launch and
+  foreground return.
 
 The private doctor/occasion recovery proposal is not integrated. Primary review
 finds incomplete retained completed-screen identity/action handling; prove and
 fix those before adoption. Other notebook recovery, visual rich text, selected
-local coding-agent evidence, fuller outpatient/follow-up workflows and a timed
-40-patient native shift remain implementation/acceptance work. Physical media,
+local coding-agent evidence, fuller outpatient/follow-up workflows and a
+full-duration shift simulation remain implementation/acceptance work. Physical media,
 providers, notifications/reboot/Doze/power, second-device recovery and physician
 clinical review are additional gates. The phone is not the sole remaining work.
 
