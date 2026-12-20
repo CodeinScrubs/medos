@@ -6,6 +6,8 @@ const STACK_LIMIT = 64 * 1024;
 // useful instructions without trusting a native error or an appended private value.
 const notices = {
   'shift.intake-invalid': 'فهرست بیماران معتبر نیست؛ هیچ بیماری اضافه نشد.',
+  'shift.intake-status': 'برای افزودن به شیفت، وضعیت بیمار باید جاری باشد.',
+  'shift.intake-unavailable': 'بیمار یا شیفت در دسترس نیست.',
   'shift.intake-closed': 'این شیفت دیگر باز نیست؛ هیچ بیماری اضافه نشد.',
   'shift.intake-changed': 'فهرست بستری‌ها تغییر کرده است؛ فهرست را بررسی کنید و دوباره بزنید.',
   'shift.review-changed': 'بیمار یا شیفت تغییر کرده است؛ دیده‌شدن ثبت نشد.',
@@ -86,6 +88,9 @@ const notices = {
   'note.date': 'تاریخ و ساعت نوت را کامل و درست وارد کنید؛ پیش‌نویس باقی مانده است.',
   'contact.required': 'شماره تماس لازم است؛ پیش‌نویس نگه داشته شد.',
   'contact.incomplete': 'شماره تماس کامل نیست؛ پیش‌نویس نگه داشته شد.',
+  'encounter.sequence': 'زمان ترخیص نمی‌تواند پیش از پذیرش باشد.',
+  'encounter.order-time': 'شروع یک دستور بعد از ترخیص است. زمان دستور یا ترخیص را اصلاح کنید.',
+  'encounter.choice-change': 'کارهای باز تغییر کرده‌اند. تصمیم این مورد را دوباره بررسی کنید.',
   'encounter.date': 'تاریخ معتبر نیست؛ پیش‌نویس نگه داشته شد.',
   'encounter.clock': 'ساعت معتبر نیست؛ پیش‌نویس نگه داشته شد.',
   'followup.reason': 'دلیل پیگیری را بنویسید.',

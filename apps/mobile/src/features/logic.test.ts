@@ -69,6 +69,8 @@ describe('encounters', () => {
     expect(admitted.getHours()).toBe(12);
     expect(admitted.getMinutes()).toBe(1);
 
+    const nextMorning = admissionElapsed(admitted, false, d(2024, 6, 2, 8));
+    expect(formatAdmissionElapsed(nextMorning)).toBe('کمتر از یک روز (تقریبی)');
     const guessed = admissionElapsed(admitted, false, d(2024, 6, 3, 20));
     expect(guessed).toEqual({ days: 2, hours: 7, approximate: true });
     // The hours are real arithmetic on an assumed start, so they are not shown.
@@ -79,7 +81,7 @@ describe('encounters', () => {
     expect(formatAdmissionElapsed({ days: 3, hours: 4, approximate: false })).toBe('۳ روز و ۴ ساعت');
     expect(formatAdmissionElapsed({ days: 0, hours: 7, approximate: false })).toBe('۷ ساعت');
     expect(formatAdmissionElapsed({ days: 2, hours: 0, approximate: false })).toBe('۲ روز');
-    expect(formatAdmissionElapsed({ days: 0, hours: 0, approximate: true })).toBe('امروز');
+    expect(formatAdmissionElapsed({ days: 0, hours: 0, approximate: true })).toBe('کمتر از یک روز (تقریبی)');
     expect(formatAdmissionElapsed(null)).toBeNull();
   });
 

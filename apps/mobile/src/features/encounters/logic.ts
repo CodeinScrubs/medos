@@ -1,4 +1,5 @@
 import type { Encounter, PatientStatus } from '@/db/schema';
+import { daysBetween } from '@/lib/jalali';
 import { toPersianDigits } from '@/lib/persian';
 
 /** When the hour of admission was not recorded, this is the hour assumed. */
@@ -44,11 +45,20 @@ export function formatAdmissionElapsed(elapsed: AdmissionElapsed | null): string
   const { days, hours, approximate } = elapsed;
   if (approximate) {
     // An assumed midday cannot carry an hour count; only the days survive it.
-    return days === 0 ? 'امروز' : `حدود ${toPersianDigits(days)} روز`;
+    return days === 0 ? 'کمتر از یک روز (تقریبی)' : `حدود ${toPersianDigits(days)} روز`;
   }
   if (days === 0) return hours === 0 ? 'همین حالا' : `${toPersianDigits(hours)} ساعت`;
   if (hours === 0) return `${toPersianDigits(days)} روز`;
   return `${toPersianDigits(days)} روز و ${toPersianDigits(hours)} ساعت`;
+}
+
+// The form captures minutes. Stored admission/order timestamps can also have
+// seconds. A date-only admission's placeholder has no ordering within its day.
+export function precedesStart(end: Date, start: Date | null, timeKnown = true): boolean {
+  if (!start) return false;
+  if (!Number.isFinite(start.getTime())) return true;
+  if (!timeKnown) return (daysBetween(end, start) ?? -1) < 0;
+  return Math.floor(end.getTime() / 60000) < Math.floor(start.getTime() / 60000);
 }
 
 /** The time to store when the hour of admission is unknown: noon plus one minute. */

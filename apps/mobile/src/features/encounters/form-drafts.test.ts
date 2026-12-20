@@ -73,6 +73,40 @@ beforeEach(async () => {
 });
 
 describe('unpublished episode input on migrated SQLite', () => {
+  it('retains the draft when the discharge minute predates admission or an open order', async () => {
+    const target = await openEncounter({ patientId, kind: 'admission', admittedAt: new Date(now.getTime() + 30000) });
+    const doc = await dischargeDocument(target);
+    doc.fields.date.clockText = '10:29';
+    await save(doc, 0, target);
+    await expect(commit(doc, 1, target)).rejects.toThrow('پیش از پذیرش');
+    expect(stored().deletedAt).toBeNull();
+    expect(episodes()[0]?.isActive).toBe(true);
+    doc.fields.date.clockText = '10:30';
+    const order = await createOrder({
+      patientId,
+      kind: 'drug',
+      name: 'Synthetic future',
+      startAt: new Date(now.getTime() + 60000),
+    });
+    const work = await dischargeWorkQuery(patientId, target);
+    doc.fields.workDecisions = [dischargeDecision(work[0]!, 'end')];
+    await save(doc, 1, target);
+    await expect(commit(doc, 2, target)).rejects.toThrow('شروع یک دستور');
+    expect(t.db.select().from(orders).where(eq(orders.id, order)).get()?.status).toBe('active');
+    expect(stored().deletedAt).toBeNull();
+    expect(episodes()[0]?.isActive).toBe(true);
+  });
+  it('does not treat assumed noon as a known time but refuses a later admission date on edit', async () => {
+    const target = await openEncounter({
+      patientId,
+      kind: 'admission',
+      admittedAt: new Date(2026, 9, 1, 12, 1),
+      admittedAtHasTime: false,
+    });
+    await commit(await dischargeDocument(target), 0, target);
+    await expect(updateEncounter(target, { admittedAt: new Date(2026, 9, 2, 12, 1) })).rejects.toThrow('پیش از پذیرش');
+    expect(episodes()[0]?.dischargedAt).toEqual(now);
+  });
   it('requires the current discharge work and keeps tasks, consults and follow-ups open', async () => {
     const old = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const oldOrder = await createOrder({ patientId, kind: 'drug', name: 'Synthetic old order' });
@@ -82,6 +116,7 @@ describe('unpublished episode input on migrated SQLite', () => {
       patientId,
       kind: 'drug',
       name: 'Synthetic current order',
+      startAt: now,
       dose: '1 g',
       route: 'IV',
       frequency: 'Q12H',
@@ -291,7 +326,7 @@ describe('unpublished episode input on migrated SQLite', () => {
     const target = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
     const dueAt = new Date(now.getTime() + 3600000);
     const task = await createTask({ patientId, encounterId: target, title: 'Synthetic conversion', dueAt });
-    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic order' });
+    const order = await createOrder({ patientId, kind: 'drug', name: 'Synthetic order', startAt: now });
     const consult = await createConsult({ patientId, encounterId: target, reason: 'Synthetic consult' });
     const followup = await createFollowUp({
       patientId,

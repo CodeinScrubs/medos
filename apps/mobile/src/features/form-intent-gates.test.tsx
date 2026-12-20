@@ -19,6 +19,7 @@ let mockPatientId: string;
 let mockEncounterId: string;
 let mockConsultId: string;
 let mockWaiting: boolean;
+jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ isFocused: () => true }) }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: mockPatientId, encounterId: mockEncounterId, consultId: mockConsultId }),
   useRouter: () => ({ back: jest.fn() }),

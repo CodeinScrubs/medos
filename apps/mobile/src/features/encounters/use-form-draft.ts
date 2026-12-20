@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 
@@ -42,6 +43,7 @@ export function useEncounterFormDraft(
 ) {
   const { generation } = useDatasetIntent(expectedGeneration);
   const router = useRouter();
+  const navigation = useNavigation();
   const now = useNow();
   const patientId = seed.row.patient.id;
   const [document, setDocument] = useState(seed.document);
@@ -97,7 +99,7 @@ export function useEncounterFormDraft(
     saver.change(next);
   }
   function begin() {
-    if (acting.current) return false;
+    if (acting.current || !navigation.isFocused()) return false;
     acting.current = true;
     setBusy(true);
     return true;
@@ -109,7 +111,7 @@ export function useEncounterFormDraft(
   function close(title = 'صفحه بسته نشد') {
     if (acting.current) return;
     try {
-      router.back();
+      if (navigation.isFocused()) router.back();
     } catch (error) {
       alertError(title, error);
     }
@@ -135,7 +137,7 @@ export function useEncounterFormDraft(
       try {
         await withDatasetWrite(generation, async () => {
           end();
-          router.back();
+          if (navigation.isFocused()) router.back();
         });
       } catch (error) {
         end();
@@ -168,7 +170,7 @@ export function useEncounterFormDraft(
         setFinishedMessage('ثبت شد.');
         saver.cancel();
         end();
-        router.back();
+        if (navigation.isFocused()) router.back();
       });
     } catch (error) {
       setFailed(true);
@@ -227,6 +229,10 @@ export function useEncounterFormDraft(
           onPress: () => {
             if (answered) return;
             answered = true;
+            if (!navigation.isFocused()) {
+              end();
+              return;
+            }
             void (async () => {
               try {
                 await withDatasetWrite(generation, action);
