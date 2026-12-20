@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { ErrorNotice } from '@/components/error-notice';
-import { Button, Text } from '@/components/ui';
+import { Badge, Button, Text } from '@/components/ui';
 
 import { BackupScreen } from './backup-screen';
 import { hasBackupKey } from './keys';
@@ -46,6 +46,13 @@ jest.mock('@/db/use-setting', () => ({
 jest.mock('@/db/use-live', () => ({
   useLive: () => ({
     data: [
+      ...['cache', null, 'content://example/tree/backup'].map((destination, i) => ({
+        id: 'synthetic-' + i,
+        trigger: 'manual',
+        status: 'success',
+        startedAt: new Date('2026-01-01T00:00:00.000Z'),
+        destination,
+      })),
       {
         id: 'synthetic',
         trigger: 'manual',
@@ -97,7 +104,17 @@ describe('backup read failures', () => {
   });
 });
 
-describe('legacy backup failure display', () => {
+describe('backup history', () => {
+  it('distinguishes packaging from an actual folder copy, even with missing legacy destinations', async () => {
+    await act(async () => {
+      tree = create(<BackupScreen />);
+    });
+    const badges = tree.root.findAllByType(Badge).map((n) => [n.props.label, n.props.tone]);
+    expect(badges).toContainEqual(['بدون کپی در پوشه', 'warning']);
+    expect(badges).toContainEqual(['مقصد نامشخص', 'warning']);
+    expect(badges).toContainEqual(['کپی در پوشه', 'success']);
+    expect(badges.filter(([, tone]) => tone === 'success')).toHaveLength(1);
+  });
   it('retains the failure row without rendering untrusted persisted text', async () => {
     await act(async () => {
       tree = create(<BackupScreen />);

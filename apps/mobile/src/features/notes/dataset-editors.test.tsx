@@ -791,6 +791,13 @@ describe('note route ownership and delayed history confirmations', () => {
       await settle();
     });
     expect(t.db.select().from(noteDrafts).get()!.rawDate).toEqual(rawDate);
+    // The acknowledgment belongs beside the writing area, above the date and media controls.
+    const controls = tree!.root.findAll(
+      (n) => n.type === QuickDateField || n.props.children === 'پیش‌نویس خودکار ذخیره شد',
+    );
+    expect(controls).toHaveLength(2);
+    expect(controls[0]!.props.children).toBe('پیش‌نویس خودکار ذخیره شد');
+    expect(controls[1]!.type).toBe(QuickDateField);
     await act(async () => {
       tree!.unmount();
       await settle();

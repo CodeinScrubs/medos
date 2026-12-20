@@ -14,6 +14,10 @@
   support a panel without values. The archive format is unchanged.
 - Reject a discharge before admission or order start at input precision.
   Preserve date-only uncertainty and guard delayed navigation.
+- On the phone the draft acknowledgment was below the visible note
+  controls. Move it next to the writing area. Distinguish cache-only and
+  unknown destinations from folder copies in backup history. No new
+  header, persistence, or delivery acknowledgment behavior.
 - Take 15 compatible updates from #56, isolating seven Expo pins. Keep
   Node types and ESLint major upgrades coordinated with the toolchain.
 
@@ -28,6 +32,12 @@
   Traversed 40 different active charts and wrapped with no new review
   marks. The two discharged members stayed hidden and the open task
   remained accessible. Selected ABG and VBG separately (3 and 2 of 6).
+- On that candidate, a live discharge required a decision and retained an
+  open task. A new admission changed the displayed ward and cleared the
+  review mark, preserving the original slot. An acknowledged note survived
+  force-stop, then published once with a matching history version. With no
+  backup folder, the warning appeared and last delivery remained unset.
+  See PR #59 for results after the two display changes.
 - Force-stopped QA after draft acknowledgment. Reopened a 12-day estimate
   and saved exactly one new chart and slot, without fabricating an admission
   or DOB. No repeat offer in intake. No matching Android crash entries.

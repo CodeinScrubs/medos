@@ -66,10 +66,10 @@ native timeline acceptance remains pending.
   events and every historical result-stage transition remain open. Gestational
   and corrected ages, growth references and reversible audio editing need
   separate implementation and review.
-- A physical QA upgrade and 40-chart round passed on code 91. Still verify
-  transfer after review, provider loss, key access, interrupted writes, and
-  restore on a second device. Automatic backup checks run on launch and
-  foreground return.
+- A physical QA upgrade and 40-chart round passed on code 91. A new admission also
+  reset review while preserving the initial shift slot on device. Still verify
+  provider loss, key access, interrupted writes and second-device recovery.
+  Automatic backup checks run on launch and foreground return.
 
 The private doctor/occasion recovery proposal is not integrated. Primary review
 finds incomplete retained completed-screen identity/action handling; prove and
