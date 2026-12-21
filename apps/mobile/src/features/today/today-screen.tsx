@@ -7,7 +7,6 @@ import { ErrorNotice } from '@/components/error-notice';
 import { Button, Card, Column, EmptyState, Fab, Row, Screen, SectionHeader, Text } from '@/components/ui';
 import { useNow } from '@/components/use-now';
 import { useLive } from '@/db/use-live';
-import { BackupNudge } from '@/features/backup/backup-nudge';
 import { RestoreTrouble } from '@/features/backup/restore-trouble';
 import { RecentCallsCard } from '@/features/calls/recent-calls-card';
 import { InboxSection } from '@/features/capture/inbox-section';
@@ -88,7 +87,6 @@ export function TodayScreen() {
             onRetry={() => failed.forEach(({ query }) => query.retry())}
           />
           <RestoreTrouble />
-          <BackupNudge now={now.getTime()} />
           <ShiftCard onShiftPresence={setHasShift} />
 
           <Row gap="sm" style={{ marginTop: spacing.lg }}>

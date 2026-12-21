@@ -177,13 +177,13 @@ export function normalizePhone(input: string | null | undefined): string {
   return digits;
 }
 
-/** `09120000001` -> `۰۹۱۲ ۰۰۰ ۰۰۰۱`, for display only. */
+/** `09120000001` -> `0912 000 0001` isolated from RTL labels, for display only. */
 export function formatPhone(input: string | null | undefined): string {
   const n = normalizePhone(input);
   if (n.length === 11 && n.startsWith('09')) {
-    return toPersianDigits(`${n.slice(0, 4)} ${n.slice(4, 7)} ${n.slice(7)}`);
+    return ltrIsolate(`${n.slice(0, 4)} ${n.slice(4, 7)} ${n.slice(7)}`);
   }
-  return toPersianDigits(n);
+  return ltrIsolate(n);
 }
 
 /* -------------------------------------------------------------------------- */

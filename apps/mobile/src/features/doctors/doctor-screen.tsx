@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNavigation } from 'expo-router/react-navigation';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { CollapsibleSection } from '@/components/collapsible-section';
@@ -24,19 +24,22 @@ import {
 } from '@/components/ui';
 import { RATING_AXES, type Doctor, type DoctorProfile } from '@/db/schema';
 import { useLive } from '@/db/use-live';
+import { askPhotoSource, attachPhotos } from '@/features/attachments/capture';
+import { ImageThumbnail } from '@/features/attachments/image-thumbnail';
 import { topicsByTeacherQuery } from '@/features/knowledge/queries';
+import { CallRow } from '@/features/patients/patient-header';
 import { openInMaps, type PlaceDeviceOwner } from '@/features/places/actions';
 import { placeQuery } from '@/features/places/queries';
 import { datasetGeneration, withDatasetWrite } from '@/lib/dataset-write';
 import { formatJalali, formatJalaliLong } from '@/lib/jalali';
-import { formatPhone, toPersianDigits } from '@/lib/persian';
+import { toPersianDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
 import { callNumber, copyText, sendSms, sendTelegram, sendWhatsApp } from './actions';
 import { RATING_STEP_LABELS, RELATIONSHIP_LABELS } from './labels';
 import { doctorDisplayName, latestRating, ratedAxisCount, ratingAverage } from './logic';
 import { OccasionsSection } from './occasions-section';
-import { deleteDoctor, doctorQuery, setDoctorStarred } from './queries';
+import { doctorPortraitsQuery, deleteDoctor, doctorQuery, setDoctorStarred } from './queries';
 import { doctorProfileQuery, doctorRatingsQuery } from './ratings-queries';
 
 /** Everything known about one colleague. Route param: `id`. */
@@ -100,7 +103,7 @@ export function DoctorScreen() {
             اطلاعات بازگردانی شده؛ برای تغییر، این پرونده را دوباره باز کنید.
           </Text>
         ) : null}
-        <Header doctor={doctor} />
+        <Header doctor={doctor} unavailable={!!error || stale} />
         <QuickActions doctor={doctor} generation={generation} stale={stale || !!error} />
         <RatingSection doctor={doctor} />
         <OccasionsSection doctor={doctor} generation={generation} stale={stale || !!error} />
@@ -147,30 +150,75 @@ export function DoctorScreen() {
   );
 }
 
-function Header({ doctor }: { doctor: Doctor }) {
+function Header({ doctor, unavailable }: { doctor: Doctor; unavailable: boolean }) {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { generation } = useDatasetIntent();
+  const photos = useLive(doctorPortraitsQuery(doctor.id), [doctor.id]);
+  const [busy, setBusy] = useState(false);
+  const picking = useRef(false);
+  function addPhoto() {
+    if (picking.current || unavailable || !navigation.isFocused()) return;
+    askPhotoSource((source) => {
+      if (picking.current || !navigation.isFocused()) return;
+      picking.current = true;
+      setBusy(true);
+      void withDatasetWrite(generation, () =>
+        attachPhotos({ source, entityType: 'doctor', entityId: doctor.id, kind: 'photo' }),
+      )
+        .catch((e) => alertError('عکس ذخیره نشد', e))
+        .finally(() => {
+          picking.current = false;
+          setBusy(false);
+        });
+    });
+  }
+  const photo = photos.data?.[0];
   const { colors } = useTheme();
   return (
-    <Row gap="md">
-      <Avatar first={doctor.firstName} last={doctor.lastName} size={56} />
-      <Column gap="xxs" style={styles.grow}>
-        <Row gap="xs">
-          <Text variant="title" numberOfLines={2} style={styles.grow}>
-            {doctorDisplayName(doctor)}
-          </Text>
-          {doctor.starred && <Ionicons name="star" size={16} color={colors.warning} />}
-        </Row>
-        {doctor.specialtyText ? (
-          <Text variant="caption" color="textMuted">
-            {doctor.specialtyText}
-          </Text>
-        ) : null}
-        <Row gap="xs">
-          <Badge label={RELATIONSHIP_LABELS[doctor.relationship]} />
-          {doctor.academicRank ? <Badge label={doctor.academicRank} tone="info" /> : null}
-          {doctor.acceptsReferrals ? <Badge label="ارجاع می‌پذیرد" tone="success" /> : null}
-        </Row>
-      </Column>
-    </Row>
+    <Column gap="xs">
+      <ErrorNotice error={photos.error} onRetry={photos.retry} what="عکس پزشک" />
+      <Row gap="md">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={photo ? 'نمایش عکس پزشک' : 'افزودن عکس پزشک'}
+          disabled={unavailable || busy}
+          onPress={() =>
+            photo ? router.push({ pathname: '/media/[attachmentId]', params: { attachmentId: photo.id } }) : addPhoto()
+          }
+        >
+          {photo ? (
+            <ImageThumbnail attachment={photo} width={64} height={64} radius={32} />
+          ) : (
+            <Avatar first={doctor.firstName} last={doctor.lastName} size={56} />
+          )}
+        </Pressable>
+        <Column gap="xxs" style={styles.grow}>
+          <Row gap="xs">
+            <Text variant="title" numberOfLines={2} style={styles.grow}>
+              {doctorDisplayName(doctor)}
+            </Text>
+            {doctor.starred && <Ionicons name="star" size={16} color={colors.warning} />}
+          </Row>
+          {doctor.specialtyText ? (
+            <Text variant="caption" color="textMuted">
+              {doctor.specialtyText}
+            </Text>
+          ) : null}
+          <Row gap="xs">
+            <Badge label={RELATIONSHIP_LABELS[doctor.relationship]} />
+            {doctor.academicRank ? <Badge label={doctor.academicRank} tone="info" /> : null}
+            {doctor.acceptsReferrals ? <Badge label="ارجاع می‌پذیرد" tone="success" /> : null}
+          </Row>
+        </Column>
+        <IconButton
+          label={photo ? 'تغییر عکس پزشک' : 'افزودن عکس پزشک'}
+          icon="camera-outline"
+          disabled={busy || unavailable}
+          onPress={addPhoto}
+        />
+      </Row>
+    </Column>
   );
 }
 
@@ -468,8 +516,8 @@ function ContactSection({ doctor }: { doctor: Doctor }) {
   return (
     <CollapsibleSection title="تماس" icon="call-outline" filledCount={fields.filter(Boolean).length}>
       <Column gap="xs">
-        <DataRow label="موبایل" value={doctor.phone ? formatPhone(doctor.phone) : null} ltr />
-        <DataRow label="شماره‌ی دوم" value={doctor.phoneAlt ? formatPhone(doctor.phoneAlt) : null} ltr />
+        {doctor.phone ? <CallRow label="موبایل" phone={doctor.phone} /> : null}
+        {doctor.phoneAlt ? <CallRow label="شماره‌ی دوم" phone={doctor.phoneAlt} /> : null}
         <DataRow label="داخلی" value={doctor.extension} ltr />
         <DataRow label="واتس‌اپ" value={doctor.whatsapp} ltr />
         <DataRow label="تلگرام" value={doctor.telegram} ltr />
@@ -499,7 +547,7 @@ function ReferralSection({ doctor }: { doctor: Doctor }) {
         <DataRow label="مرکز اصلی" value={place?.name ?? null} />
         <DataRow label="آدرس مطب" value={doctor.officeAddress} />
         <DataRow label="ساعات مطب" value={doctor.officeHours} />
-        <DataRow label="تلفن مطب" value={doctor.officePhone ? formatPhone(doctor.officePhone) : null} ltr />
+        {doctor.officePhone ? <CallRow label="تلفن مطب" phone={doctor.officePhone} /> : null}
         <DataRow label="تعرفه" value={doctor.visitFee} />
         <DataRow label="بیمه‌ها" value={(doctor.insurances ?? []).join('، ') || null} />
         <DataRow label="یادداشت ارجاع" value={doctor.referralNotes} />

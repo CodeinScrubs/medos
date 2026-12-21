@@ -34,7 +34,11 @@ import {
 import { patientIdentity } from './logic';
 
 export type PatientFormSeed = { patient?: Patient; draft: PatientFormDraft | null; document: PatientFormDocument };
-export function patientFormSeed(patient: Patient | undefined, draft: PatientFormDraft | null): PatientFormSeed {
+export function patientFormSeed(
+  patient: Patient | undefined,
+  draft: PatientFormDraft | null,
+  shiftWard?: string,
+): PatientFormSeed {
   if (
     draft &&
     (draft.patientId !== (patient?.id ?? null) ||
@@ -49,7 +53,14 @@ export function patientFormSeed(patient: Patient | undefined, draft: PatientForm
     draft,
     document: draft
       ? decodePatientForm(draft.body)
-      : { version: 1, fields: initialPatientFields(patient), base: patient ? initialPatientFields(patient) : null },
+      : {
+          version: 1,
+          fields: {
+            ...initialPatientFields(patient),
+            ...(!patient && shiftWard !== undefined ? { status: 'admitted' as const, intakeWard: shiftWard } : {}),
+          },
+          base: patient ? initialPatientFields(patient) : null,
+        },
   };
 }
 

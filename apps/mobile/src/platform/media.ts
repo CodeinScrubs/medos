@@ -4,6 +4,8 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { newId } from '@/lib/ids';
 
+import { nativeMedia } from './native-media';
+
 /**
  * On-device storage for photos, voice notes and documents.
  *
@@ -137,7 +139,14 @@ async function renderJpeg(uri: string, width: number, height: number, maxEdge: n
 }
 
 /** The journal records this derivative's fingerprint/destination before copying it. */
-export function renderPhotoDerivative(source: { uri: string; width: number; height: number }, thumbnail: boolean) {
+export async function renderPhotoDerivative(
+  source: { uri: string; width: number; height: number },
+  thumbnail: boolean,
+) {
+  if (!thumbnail && Math.max(source.width, source.height) > PHOTO_MAX_EDGE) {
+    const rendered = await nativeMedia()?.resize(source.uri, PHOTO_MAX_EDGE, Math.round(PHOTO_QUALITY * 100));
+    if (rendered) return rendered;
+  }
   return renderJpeg(
     source.uri,
     source.width,

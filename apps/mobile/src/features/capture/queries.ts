@@ -20,6 +20,7 @@ import { addAttachmentInTransaction, type AttachmentInput } from '@/features/att
 import { createNoteInTransaction } from '@/features/notes/queries';
 import { createTaskInTransaction } from '@/features/tasks/queries';
 import { requireDeletedRecord } from '@/lib/deleted-record';
+import { formBasis } from '@/lib/form-document';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 import { buildSearchText } from '@/lib/persian';
 
@@ -88,6 +89,83 @@ export function captureQuery(id: string) {
     .from(captureInbox)
     .where(and(alive, eq(captureInbox.id, id)))
     .limit(1);
+}
+
+export class ScratchConflict extends Error {}
+
+// Keep the bedside pad in the regular inbox. Filing never reuses the previous capture ID.
+export function patientScratchQuery(patientId: string, reader: Pick<typeof db, 'select'> = db) {
+  return reader
+    .select()
+    .from(captureInbox)
+    .where(
+      and(alive, eq(captureInbox.patientId, patientId), eq(captureInbox.scratch, true), isNull(captureInbox.filedAt)),
+    )
+    .orderBy(desc(captureInbox.capturedAt), desc(captureInbox.id))
+    .limit(1);
+}
+
+export async function writePatientScratch(
+  patientId: string,
+  expected: Capture | null,
+  text: string,
+  now: Date,
+): Promise<Capture | null> {
+  return db.transaction((tx) => {
+    if (
+      !tx
+        .select({ id: patients.id })
+        .from(patients)
+        .where(and(eq(patients.id, patientId), isNull(patients.deletedAt)))
+        .get()
+    )
+      throw new ScratchConflict();
+    const prior = patientScratchQuery(patientId, tx).get() ?? null;
+    if (formBasis(prior) !== formBasis(expected)) throw new ScratchConflict();
+    if (!prior && !text.trim()) return null;
+    const patch = { text, searchText: captureSearchText({ text }) };
+    if (prior) {
+      if (prior.text === text) return prior;
+      if (
+        !text.trim() &&
+        !hasPendingMedia(tx, prior.id) &&
+        !tx
+          .select({ id: attachments.id })
+          .from(attachments)
+          .where(and(eq(attachments.entityType, 'capture'), eq(attachments.entityId, prior.id)))
+          .get()
+      ) {
+        // Clearing the last word keeps the previous content recoverable from Trash.
+        tx.update(captureInbox).set(softDelete(now)).where(eq(captureInbox.id, prior.id)).run();
+      } else {
+        tx.update(captureInbox)
+          .set({ ...patch, ...touch(now) })
+          .where(eq(captureInbox.id, prior.id))
+          .run();
+      }
+    } else {
+      const shiftId =
+        tx
+          .select({ id: shifts.id })
+          .from(shifts)
+          .where(and(isNull(shifts.deletedAt), eq(shifts.isActive, true)))
+          .orderBy(desc(shifts.startAt))
+          .get()?.id ?? null;
+      tx.insert(captureInbox)
+        .values({
+          id: newId(),
+          ...stamps(now),
+          ...patch,
+          kind: 'text',
+          patientId,
+          shiftId,
+          capturedAt: now,
+          scratch: true,
+        })
+        .run();
+    }
+    return patientScratchQuery(patientId, tx).get() ?? null;
+  });
 }
 
 export type CaptureInput = {
@@ -176,7 +254,13 @@ export async function updateCapture(
       throw new Error('پروندهٔ بیمار در دسترس نیست؛ تغییر ذخیره نشد.');
     const text = patch.text === undefined ? current.text : patch.text?.trim() || null;
     tx.update(captureInbox)
-      .set({ ...patch, text, searchText: captureSearchText({ text }), ...touch() })
+      .set({
+        ...patch,
+        ...(patientId !== current.patientId ? { scratch: false } : {}),
+        text,
+        searchText: captureSearchText({ text }),
+        ...touch(),
+      })
       .where(eq(captureInbox.id, id))
       .run();
     if (patientId !== current.patientId) {
@@ -325,10 +409,18 @@ export async function fileCaptureAsTask(
  */
 export async function fileCaptureAsNote(
   id: string,
-  options: { patientId?: string | null; type?: NoteType; title?: string | null } = {},
+  options: { patientId?: string | null; expectedScratch?: Capture; type?: NoteType; title?: string | null } = {},
 ): Promise<string> {
   return db.transaction((tx) => {
     const capture = captureForFiling(tx, id, options.patientId);
+    if (
+      options.expectedScratch &&
+      (!capture.scratch ||
+        capture.patientId !== options.patientId ||
+        capture.filedAt ||
+        formBasis(capture) !== formBasis(options.expectedScratch))
+    )
+      throw new ScratchConflict();
     const existing = filedDestination(tx, capture, 'note');
     if (existing) return existing;
 

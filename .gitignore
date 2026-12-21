@@ -3,6 +3,8 @@ node_modules/
 dist/
 web-build/
 android/
+!apps/mobile/modules/*/android/
+apps/mobile/modules/*/android/build/
 ios/
 *.log
 npm-debug.*

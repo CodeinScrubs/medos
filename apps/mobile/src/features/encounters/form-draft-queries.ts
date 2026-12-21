@@ -10,6 +10,7 @@ import {
   decodeEncounterForm,
   encodeEncounterForm,
   encounterFormDate,
+  retainsUnknownAdmission,
   EncounterFormConflict,
   encounterFormScope,
   encounterSnapshot,
@@ -220,7 +221,7 @@ export async function commitEncounterFormDraft(
     const expected = mode === 'new' ? stored.basis : { ...stored.basis, active: [] };
     const actual = mode === 'new' ? current : { ...current, active: [] };
     if (JSON.stringify(expected) !== JSON.stringify(actual)) throw new EncounterFormConflict();
-    const at = encounterFormDate(stored, now);
+    const at = retainsUnknownAdmission(stored) ? null : encounterFormDate(stored, now);
     if (!draft)
       tx.insert(encounterFormDrafts)
         .values({
@@ -237,6 +238,7 @@ export async function commitEncounterFormDraft(
     let publishedId: string;
     let dischargeEffects: DischargeWorkEffects | null = null;
     if (stored.mode === 'discharge') {
+      if (!at) throw new EncounterFormConflict();
       if (!shownWork) throw new Error('کارهای باز تغییر کرده‌اند. فهرست تازه را مرور کنید و دوباره ثبت کنید.');
       dischargeEffects = dischargeEncounterInTransaction(
         tx,

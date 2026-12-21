@@ -65,7 +65,7 @@ export function ImageEditCanvas({
   const uri = mediaUri(document.sourcePath)!;
   const pointAt = (x: number, y: number) => {
     const z = currentZoom.current;
-    const p = viewportToSource({ x, y }, display, viewport, z.scale, z.x, z.y);
+    const p = viewportToSource({ x, y }, display, viewport, z.scale, z.x, z.y, tool === 'crop');
     // Two decimal places are more precise than source pixels and keep saved
     // pointer paths compact enough for the shared encode/decode size contract.
     return p ? { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 } : null;
@@ -186,8 +186,7 @@ export function ImageEditCanvas({
       if (tool === 'crop' && start.current) {
         const end = pointAt(e.x, e.y),
           crop = end && cropBetween(start.current, end, document);
-        if (crop) {
-          onChange({ ...document, crop });
+        if (crop && onChange({ ...document, crop })) {
           applyZoom({ scale: 1, x: 0, y: 0 });
         }
       } else if (stroke.current) move(e.x, e.y);

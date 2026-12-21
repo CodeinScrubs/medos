@@ -33,6 +33,11 @@ integration and verification. A passing milestone does not complete the product.
 
 ## Current checkpoint
 
+0.11.77/code 93 adds migration 0035 for patient inbox pads and consultant selection on request drafts.
+New inpatient intake opens the episode in the same transaction. An undated admission stays undated.
+Clinical edits use existing history and workspace drafts. Native Android changes are under
+`apps/mobile/modules/medos-android`. Keep the emulator and physical checks distinct.
+
 0.11.76/code 92 updates URI decoding only. 0.11.75/code 91 added migration (0034) for age estimates
 and lab range provenance. No archive format change. See the newest
 [handoff](HANDOFF.md) for the tested Android build and remaining limits.

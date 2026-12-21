@@ -2,12 +2,27 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { File, FileMode } from 'expo-file-system';
 
+import { nativeMedia } from './native-media';
+
 export type FileFingerprint = { checksum: string; sizeBytes: number };
 
 /** Exact source/copy verification with bounded memory and no private paths in errors. */
 export async function fingerprintFile(openFile: () => File): Promise<FileFingerprint> {
   try {
     const file = openFile();
+    if (file.uri?.startsWith('file://')) {
+      const result = await nativeMedia()?.fingerprint(file.uri);
+      if (result) {
+        if (
+          !Number.isSafeInteger(result.sizeBytes) ||
+          result.sizeBytes < 1 ||
+          !/^[a-f0-9]{64}$/.test(result.checksum) ||
+          (file.size != null && file.size !== result.sizeBytes)
+        )
+          throw new Error();
+        return result;
+      }
+    }
     const handle = file.open(FileMode.ReadOnly);
     const hash = sha256.create();
     let sizeBytes = 0,

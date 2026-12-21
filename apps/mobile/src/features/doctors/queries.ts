@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 
 import { audit } from '@/db/audit';
 import { db, type DbTransaction } from '@/db/client';
-import { doctors, occasions, specialties, type Doctor, type NewDoctor } from '@/db/schema';
+import { attachments, doctors, occasions, specialties, type Doctor, type NewDoctor } from '@/db/schema';
 import { matchesSearch } from '@/db/search';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 import { normalizePhone } from '@/lib/persian';
@@ -19,6 +19,23 @@ export type DoctorFilter = {
   relationship?: Doctor['relationship'] | null;
   starredOnly?: boolean;
 };
+
+// Batch the directory thumbnails. The latest live photo wins, with a stable tie-break.
+export function doctorPortraitsQuery(id?: string) {
+  return db
+    .select()
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.entityType, 'doctor'),
+        eq(attachments.kind, 'photo'),
+        isNull(attachments.deletedAt),
+        isNull(attachments.patientId),
+        id === undefined ? undefined : eq(attachments.entityId, id),
+      ),
+    )
+    .orderBy(desc(attachments.createdAt), desc(attachments.id));
+}
 
 export function doctorsQuery(filter: DoctorFilter = {}) {
   const clauses: (SQL | undefined)[] = [alive];

@@ -36,7 +36,6 @@ jest.mock('@/components/ui', () => ({
   SectionHeader: 'SectionHeader',
   Text: 'Text',
 }));
-jest.mock('@/features/backup/backup-nudge', () => ({ BackupNudge: 'BackupNudge' }));
 jest.mock('@/features/backup/restore-trouble', () => ({ RestoreTrouble: 'RestoreTrouble' }));
 jest.mock('@/features/calls/recent-calls-card', () => ({ RecentCallsCard: 'RecentCallsCard' }));
 jest.mock('@/features/capture/inbox-section', () => ({ InboxSection: 'InboxSection' }));

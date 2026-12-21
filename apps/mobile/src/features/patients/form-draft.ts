@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import type { Patient } from '@/db/schema';
+import { withAssumedHour } from '@/features/encounters/logic';
 import { validateDateInput } from '@/lib/date-input';
 import { fromIsoDate, parseJalaliInput, toIsoDate, toJalali } from '@/lib/jalali';
 import { normalizePhone, toLatinDigits, toPersianDigits } from '@/lib/persian';
+import { parseClock } from '@/lib/time';
 
 import { parseAgeYears } from './logic';
 
@@ -22,6 +24,10 @@ const fieldsSchema = z
       .nullable()
       .default(null),
     status: z.enum(['admitted', 'outpatient', 'followup', 'discharged', 'archived', 'deceased']),
+    intakeWard: z.string().default(''),
+    intakeBed: z.string().default(''),
+    intakeDate: z.string().default(''),
+    intakeClock: z.string().default(''),
     summary: z.string(),
     nationalId: z.string(),
     fileNumber: z.string(),
@@ -51,6 +57,10 @@ export const PATIENT_FORM_LABELS: Record<keyof PatientFormFields, string> = {
   ageUnit: 'واحد سن',
   ageRecordedOn: 'تاریخ ثبت سن',
   status: 'وضعیت',
+  intakeWard: 'بخش',
+  intakeBed: 'تخت',
+  intakeDate: 'تاریخ بستری',
+  intakeClock: 'ساعت بستری',
   summary: 'خلاصه‌ی یک‌خطی',
   nationalId: 'کد ملی',
   fileNumber: 'شماره پرونده',
@@ -80,6 +90,10 @@ export function initialPatientFields(patient?: Patient): PatientFormFields {
     ageUnit: patient?.ageUnit ?? 'year',
     ageRecordedOn: patient?.ageRecordedOn ?? null,
     status: patient?.status ?? 'outpatient',
+    intakeWard: '',
+    intakeBed: '',
+    intakeDate: '',
+    intakeClock: '',
     summary: patient?.summary ?? '',
     nationalId: patient?.nationalId ?? '',
     fileNumber: patient?.fileNumber ?? '',
@@ -114,7 +128,32 @@ export function patientFormErrors(fields: PatientFormFields, now: Date): Patient
   const date = validateDateInput(fields.birthDateText, { required: false, allowFuture: false, now });
   if (!date.valid)
     errors.birthDateText = date.reason === 'future' ? 'تاریخ تولد در آینده است' : 'تاریخ تولد معتبر نیست';
+  if (fields.status === 'admitted') {
+    const admission = validateDateInput(fields.intakeDate, {
+      required: !!fields.intakeClock.trim(),
+      allowFuture: false,
+      now,
+    });
+    if (!admission.valid) errors.intakeDate = 'تاریخ بستری معتبر نیست';
+    if (fields.intakeClock.trim() && !parseClock(fields.intakeClock)) errors.intakeClock = 'ساعت معتبر نیست';
+    if (
+      admission.valid &&
+      !errors.intakeClock &&
+      fields.intakeClock.trim() &&
+      (intakeTime(fields, now)?.getTime() ?? 0) > now.getTime()
+    )
+      errors.intakeClock = 'ساعت بستری در آینده است';
+  }
   return errors;
+}
+
+/** No date means unknown. Only a known day can carry an assumed clock. */
+export function intakeTime(fields: PatientFormFields, now: Date): Date | null {
+  const day = parseJalaliInput(fields.intakeDate, now);
+  if (!day) return null;
+  const clock = parseClock(fields.intakeClock);
+  if (!clock) return withAssumedHour(day);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock[0], clock[1]);
 }
 
 /** Call only after validating current input. Base snapshots may include a historically future date. */

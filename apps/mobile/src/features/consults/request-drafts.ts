@@ -7,7 +7,7 @@ import { softDelete, stamps, touch } from '@/lib/ids';
 
 import { createConsultInTransaction } from './queries';
 
-export type RequestDraftFields = { specialty: string; reason: string };
+export type RequestDraftFields = { specialty: string; reason: string; doctorId?: string | null };
 export class RequestDraftConflict extends Error {
   constructor(message = 'پیش‌نویس در صفحهٔ دیگری تغییر کرده است؛ نوشتهٔ شما جایگزین نشد.') {
     super(message);
@@ -47,7 +47,7 @@ export async function saveRequestDraft(
         tx.select({ id: consultRequestDrafts.id }).from(consultRequestDrafts).where(openPatient(patientId)).get()
       )
         throw new RequestDraftConflict();
-      if (!fields.reason && !fields.specialty) return 0;
+      if (!fields.reason && !fields.specialty && !fields.doctorId) return 0;
       tx.insert(consultRequestDrafts)
         .values({
           id,
@@ -67,10 +67,15 @@ export async function saveRequestDraft(
       current.revision !== expectedRevision
     )
       throw new RequestDraftConflict();
-    if (current.reason === fields.reason && current.specialty === fields.specialty) return current.revision;
+    if (
+      current.reason === fields.reason &&
+      current.specialty === fields.specialty &&
+      current.doctorId === (fields.doctorId ?? null)
+    )
+      return current.revision;
     const revision = current.revision + 1;
     tx.update(consultRequestDrafts)
-      .set({ ...fields, revision, ...touch() })
+      .set({ ...fields, doctorId: fields.doctorId ?? null, revision, ...touch() })
       .where(eq(consultRequestDrafts.id, id))
       .run();
     return revision;
@@ -90,6 +95,7 @@ export async function commitRequestDraft(id: string, expectedRevision: number): 
       patientId: current.patientId,
       encounterId: current.encounterId,
       specialty: current.specialty,
+      doctorId: current.doctorId,
       reason: current.reason,
     });
     tx.update(consultRequestDrafts)

@@ -165,7 +165,7 @@ export function openEncounterInTransaction(tx: DbTransaction, input: EncounterIn
           service: input.service ?? null,
           attendingId: input.attendingId ?? null,
           chiefComplaint: input.chiefComplaint ?? null,
-          admittedAt: input.admittedAt ?? now,
+          admittedAt: input.admittedAt === undefined ? now : input.admittedAt,
           admittedAtHasTime: input.admittedAtHasTime ?? true,
           isActive: true,
         })

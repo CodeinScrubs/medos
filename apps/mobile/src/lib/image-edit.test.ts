@@ -128,6 +128,18 @@ describe('image-space geometry', () => {
         expect(displayToSource(sourceToDisplay(p, doc), doc)).toEqual(p);
     },
   );
+  it.each([0, 1, 2, 3] as const)(
+    'clips an overshooting crop at rotation %s without accepting pen marks in the margin',
+    (rotation) => {
+      const doc = { ...initialImageDocument('media/synthetic/large.jpg', 400, 100), rotation };
+      const viewport = { width: 400, height: 400 };
+      const corner = { x: -500, y: -500 };
+      expect(viewportToSource(corner, doc, viewport)).toBeNull();
+      const a = viewportToSource(corner, doc, viewport, 1.3, 10, -15, true)!;
+      const b = viewportToSource({ x: 900, y: 900 }, doc, viewport, 1.3, 10, -15, true)!;
+      expect(cropBetween(a, b, doc)).toEqual(doc.crop);
+    },
+  );
   it('rejects letterbox touches and inverts zoom and pan before placing a mark', () => {
     const doc = initialImageDocument('media/synthetic/thin.jpg', 400, 100);
     expect(viewportToSource({ x: 200, y: 100 }, doc, { width: 400, height: 800 })).toBeNull();

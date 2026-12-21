@@ -169,7 +169,15 @@ describe('patient form persistence and publication', () => {
     expect(await activeShiftWorkspaceQuery()).toMatchObject([
       {
         member: { shiftId: shift },
-        patient: { ageUnit: 'month', ageEstimate: 3, ageRecordedOn: '2026-09-30', ageYears: null, birthDate: null },
+        encounter: { kind: 'admission', admittedAt: null, admittedAtHasTime: false },
+        patient: {
+          status: 'admitted',
+          ageUnit: 'month',
+          ageEstimate: 3,
+          ageRecordedOn: '2026-09-30',
+          ageYears: null,
+          birthDate: null,
+        },
       },
     ]);
     expect(mockReplace).toHaveBeenCalledTimes(1);

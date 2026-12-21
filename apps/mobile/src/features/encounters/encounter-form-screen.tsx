@@ -18,7 +18,7 @@ import { createPlace, placesQuery } from '@/features/places/queries';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { useTheme } from '@/theme';
 
-import { encounterFormDisplayDate, type EncounterFormFields } from './form-draft';
+import { retainsUnknownAdmission, encounterFormDisplayDate, type EncounterFormFields } from './form-draft';
 import { EncounterFormDraftGate } from './form-draft-gate';
 import { EncounterFormDraftNotice } from './form-draft-notice';
 import { ENCOUNTER_KIND_LABELS } from './labels';
@@ -78,6 +78,8 @@ function EncounterForm({
   const saving = editing.busy;
   const locked = saving || !!editing.finishedMessage;
   const dateValidation = useDateValidation();
+  const [enterDate, setEnterDate] = useState(false);
+  const undated = retainsUnknownAdmission(editing.document) && !enterDate;
   const [picker, setPicker] = useState<'place' | 'attending' | null>(null);
 
   const { data: placeRows, error: placeError, retry: retryPlaces } = useLive(placesQuery());
@@ -169,18 +171,22 @@ function EncounterForm({
           multiline
         />
 
-        <QuickDateField
-          onValidityChange={dateValidation.setValid}
-          label={kind === 'outpatient' ? 'تاریخ ویزیت' : 'تاریخ بستری'}
-          value={encounterFormDisplayDate(editing.document, new Date(now))}
-          rawInput={editing.document.fields.date}
-          onRawInputChange={editing.changeDate}
-          disabled={locked}
-          direction="past"
-          withTime={hourKnown}
-        />
+        {undated ? (
+          <Button label="افزودن تاریخ پذیرش" variant="ghost" disabled={locked} onPress={() => setEnterDate(true)} />
+        ) : (
+          <QuickDateField
+            onValidityChange={dateValidation.setValid}
+            label={kind === 'outpatient' ? 'تاریخ ویزیت' : 'تاریخ بستری'}
+            value={encounterFormDisplayDate(editing.document, new Date(now))}
+            rawInput={editing.document.fields.date}
+            onRawInputChange={editing.changeDate}
+            disabled={locked}
+            direction="past"
+            withTime={hourKnown}
+          />
+        )}
 
-        {isInpatient(kind) ? (
+        {!undated && isInpatient(kind) ? (
           <Toggle
             label="ساعت بستری را نمی‌دانم"
             description="ساعت ۱۲:۰۱ ظهر فرض می‌شود"
@@ -193,7 +199,7 @@ function EncounterForm({
           label={isEdit ? 'ذخیره تغییرات' : kind === 'outpatient' ? 'ثبت ویزیت' : 'ثبت بستری'}
           icon="checkmark"
           onPress={() => {
-            if (dateValidation.check()) void editing.save();
+            if (undated || dateValidation.check()) void editing.save();
           }}
           loading={saving}
           disabled={!!editing.finishedMessage}

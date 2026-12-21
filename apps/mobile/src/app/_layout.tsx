@@ -171,6 +171,7 @@ function AppStack() {
         <Stack.Screen name="diagnostics" options={{ title: 'گزارش خطاها' }} />
         <Stack.Screen name="extensions/index" options={{ title: 'شماره‌های داخلی' }} />
         <Stack.Screen name="extensions/edit" options={modal('داخلی')} />
+        <Stack.Screen name="consult-edit" options={modal('ویرایش کانسالت')} />
         <Stack.Screen name="consult-answer" options={modal('پاسخ کانسالت')} />
         <Stack.Screen name="shift-history" options={{ title: 'شیفت‌های قبلی' }} />
         <Stack.Screen name="task" options={{ title: 'کار' }} />

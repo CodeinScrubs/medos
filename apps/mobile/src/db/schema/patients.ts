@@ -797,6 +797,7 @@ export const consultRequestDrafts = sqliteTable(
     patientId: text('patient_id')
       .notNull()
       .references(() => patients.id),
+    doctorId: text('doctor_id').references(() => doctors.id),
     /** Episode at first capture, including null; never retarget a recovered draft. */
     encounterId: text('encounter_id').references(() => encounters.id),
     specialty: text('specialty').notNull().default(''),
@@ -1010,6 +1011,7 @@ export const captureInbox = sqliteTable(
     kind: text('kind', { enum: CAPTURE_KINDS })
       .notNull()
       .$default(() => 'text' as const),
+    scratch: bool('scratch').notNull().default(false),
     /** The typed words, or what was written down about a recording or photo. */
     text: text('text'),
     /** Known at capture time only when it happened to be obvious. */

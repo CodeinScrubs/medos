@@ -5,6 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ErrorNotice } from '@/components/error-notice';
 import { EmptyState } from '@/components/ui';
 import { openEncounter } from '@/features/encounters/queries';
+import { startShift } from '@/features/shifts/queries';
 import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
 
@@ -185,4 +186,20 @@ describe('patient list route and recovery, using real useLive and SQLite', () =>
     });
     expect(ids().sort()).toEqual([admitted, current].sort());
   });
+});
+
+it('offers inpatient entry from a ward filter and carries the active shift from the main list', async () => {
+  mockParams = { status: 'admitted' };
+  await render();
+  tree!.root.findByType('Fab' as never).props.onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/patient/new', params: { inpatient: '1' } });
+  await act(async () => {
+    tree!.unmount();
+    tree = undefined;
+  });
+  const shiftId = await startShift();
+  mockParams = {};
+  await render();
+  tree!.root.findByType('Fab' as never).props.onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/patient/new', params: { shiftId } });
 });

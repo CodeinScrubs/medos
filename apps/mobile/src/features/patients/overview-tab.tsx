@@ -11,6 +11,7 @@ import { Badge, Button, Card, Column, DataRow, Divider, Row, SectionHeader, Text
 import { useNow } from '@/components/use-now';
 import type { Patient } from '@/db/schema';
 import { useLive } from '@/db/use-live';
+import { PatientPad } from '@/features/capture/patient-pad';
 import { ConsultsSection } from '@/features/consults/consults-section';
 import { DiagnosesSection } from '@/features/diagnoses/diagnoses-section';
 import { doctorDisplayName } from '@/features/doctors/logic';
@@ -116,6 +117,7 @@ export function OverviewTab({ patient }: { patient: Patient }) {
   return (
     <Column gap="none">
       <AdmissionCard patientId={patientId} />
+      <PatientPad key={patientId} patientId={patientId} />
 
       <PatientSnapshot patientId={patientId} />
 
@@ -146,12 +148,6 @@ export function OverviewTab({ patient }: { patient: Patient }) {
             <FollowUpCard key={f.id} followUp={f} patient={patient} />
           ))}
         </Column>
-      ) : followUps !== undefined && !followUpsError ? (
-        <Card tone="alt">
-          <Text variant="caption" color="textFaint">
-            پیگیری بازی نیست.
-          </Text>
-        </Card>
       ) : null}
 
       {(events.length > 0 || notesError) && (
@@ -227,12 +223,6 @@ export function OverviewTab({ patient }: { patient: Patient }) {
             </Pressable>
           ))}
         </Column>
-      ) : contacts !== undefined && !contactsError ? (
-        <Card tone="alt">
-          <Text variant="caption" color="textFaint">
-            شماره‌ی همراه ثبت نشده است.
-          </Text>
-        </Card>
       ) : null}
 
       {historyFields.length > 0 && (

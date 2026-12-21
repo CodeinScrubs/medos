@@ -5,7 +5,7 @@ import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-n
 import { useDatasetIntent } from '@/components/dataset-intent';
 import { ErrorNotice } from '@/components/error-notice';
 import { alertError } from '@/components/feedback';
-import { Button, ChipSelect, Column, SectionHeader, Text } from '@/components/ui';
+import { Button, ChipSelect, Column, SectionHeader, Row, IconButton, Text } from '@/components/ui';
 import { useNow } from '@/components/use-now';
 import { VoiceNotePlayer } from '@/components/voice-note-player';
 import { VoiceRecorder } from '@/components/voice-recorder';
@@ -16,6 +16,7 @@ import { formatJalaliDateTime } from '@/lib/jalali';
 import { mediaUri } from '@/platform/media';
 import { useTheme } from '@/theme';
 
+import { CaptionEditor } from './caption-editor';
 import { askPhotoSource, attachPhotos } from './capture';
 import { ImageThumbnail } from './image-thumbnail';
 import { ATTACHMENT_KIND_LABELS } from './labels';
@@ -49,6 +50,7 @@ export function MediaTab({ patientId }: { patientId: string }) {
   const { radii, spacing } = useTheme();
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<PhotoFilter>('all');
+  const [captionId, setCaptionId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const voiceTarget = { entityType: 'patient' as const, entityId: patientId, patientId };
   const handoff = useRecordingHandoff(voiceTarget);
@@ -147,26 +149,34 @@ export function MediaTab({ patientId }: { patientId: string }) {
       />
       {voices.map((v) => {
         return (
-          <VoiceNotePlayer
-            key={v.id}
-            uri={mediaUri(v.relativePath)}
-            relativePath={v.relativePath}
-            durationMs={v.durationMs}
-            caption={v.caption ?? formatJalaliDateTime(v.capturedAt)}
-            onLongPress={() =>
-              Alert.alert('حذف وویس؟', undefined, [
-                { text: 'انصراف', style: 'cancel' },
-                {
-                  text: 'حذف',
-                  style: 'destructive',
-                  onPress: () =>
-                    void withDatasetWrite(generation, () => deleteAttachment(v.id)).catch((e) =>
-                      alertError('وویس حذف نشد', e),
-                    ),
-                },
-              ])
-            }
-          />
+          <Row key={v.id} align="center" gap="xs">
+            <View style={{ flex: 1 }}>
+              <VoiceNotePlayer
+                uri={mediaUri(v.relativePath)}
+                relativePath={v.relativePath}
+                durationMs={v.durationMs}
+                caption={v.caption ?? formatJalaliDateTime(v.capturedAt)}
+                onLongPress={() =>
+                  Alert.alert('حذف وویس؟', undefined, [
+                    { text: 'انصراف', style: 'cancel' },
+                    {
+                      text: 'حذف',
+                      style: 'destructive',
+                      onPress: () =>
+                        void withDatasetWrite(generation, () => deleteAttachment(v.id)).catch((e) =>
+                          alertError('وویس حذف نشد', e),
+                        ),
+                    },
+                  ])
+                }
+              />
+            </View>
+            {captionId === v.id ? (
+              <CaptionEditor attachmentId={v.id} inline />
+            ) : (
+              <IconButton label="ویرایش توضیح وویس" icon="create-outline" onPress={() => setCaptionId(v.id)} />
+            )}
+          </Row>
         );
       })}
     </Column>

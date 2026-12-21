@@ -3,6 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { audit } from '@/db/audit';
 import { db, type DbTransaction } from '@/db/client';
 import { patientFormDrafts, patients, type Patient, type PatientFormDraft } from '@/db/schema';
+import { openEncounterInTransaction } from '@/features/encounters/queries';
 import { addPatientToShiftInTransaction } from '@/features/shifts/queries';
 import { formBasis } from '@/lib/form-document';
 import { softDelete, stamps, touch } from '@/lib/ids';
@@ -11,6 +12,7 @@ import {
   decodePatientForm,
   encodePatientForm,
   initialPatientFields,
+  intakeTime,
   patientFormErrors,
   patientFormPatch,
   PatientFormConflict,
@@ -125,6 +127,21 @@ export async function commitPatientFormDraft(
       if (duplicates.length && formBasis(duplicates) !== formBasis(confirmedDuplicates ?? []))
         throw new PatientDuplicateWarning(duplicates);
       result = createPatientInTransaction(tx, input, now);
+      if (input.status === 'admitted') {
+        const f = document.fields;
+        openEncounterInTransaction(
+          tx,
+          {
+            patientId: result,
+            kind: 'admission',
+            ward: f.intakeWard.trim() || null,
+            bed: f.intakeBed.trim() || null,
+            admittedAt: intakeTime(f, now),
+            admittedAtHasTime: !!f.intakeClock.trim(),
+          },
+          now,
+        );
+      }
       if (shiftId) {
         if (!CURRENT_STATUSES.some((status) => status === input.status))
           throw new Error('برای افزودن به شیفت، وضعیت بیمار باید جاری باشد.');

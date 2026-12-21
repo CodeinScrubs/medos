@@ -11,6 +11,7 @@ import { useLive } from '@/db/use-live';
 import { activeLocationsQuery, locationLabel } from '@/features/encounters/status';
 import { PatientCard } from '@/features/patients/patient-card';
 import { patientListQuery } from '@/features/patients/queries';
+import { activeShiftQuery } from '@/features/shifts/queries';
 import { toPersianDigits } from '@/lib/persian';
 import { MIN_TOUCH, useTheme } from '@/theme';
 
@@ -29,6 +30,9 @@ export function PatientListScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ status?: string; starred?: string; resetSearch?: string }>();
   const route = parsePatientListRoute(params);
+  const shift = useLive(activeShiftQuery());
+  const activeShiftId =
+    !shift.error && ['current', 'admitted', 'all'].includes(route.scope) ? shift.data?.[0]?.id : undefined;
   const [search, setSearch] = useState('');
   const resetRequested = params.resetSearch === '1';
   const [resetting, setResetting] = useState(false);
@@ -123,7 +127,15 @@ export function PatientListScreen() {
         starredOnly={route.starredOnly}
       />
 
-      <Fab tabRoot label="افزودن بیمار" onPress={() => router.push('/patient/new')} />
+      <Fab
+        tabRoot
+        label="افزودن بیمار"
+        onPress={() => {
+          if (activeShiftId) router.push({ pathname: '/patient/new', params: { shiftId: activeShiftId } });
+          else if (route.scope === 'admitted') router.push({ pathname: '/patient/new', params: { inpatient: '1' } });
+          else router.push('/patient/new');
+        }}
+      />
     </SafeAreaView>
   );
 }

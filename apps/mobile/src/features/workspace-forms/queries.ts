@@ -27,6 +27,7 @@ export type WorkspaceDraftCursor = { id: string; updatedAt: Date };
 const draftTitlePaths: Record<WorkspaceFormKind, string> = {
   idea: '$.fields.title',
   topic: '$.fields.title',
+  consult: '$.fields.specialty',
   order: '$.fields.name',
   'specialty-profile': '$.fields.nameText',
   prescription: '$.fields.title',

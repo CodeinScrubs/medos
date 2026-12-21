@@ -15,6 +15,7 @@ import { newId } from '@/lib/ids';
 import {
   EncounterFormConflict,
   encounterFormDate,
+  retainsUnknownAdmission,
   type EncounterFormDocument,
   type EncounterFormFields,
   type DischargeFormFields,
@@ -146,7 +147,7 @@ export function useEncounterFormDraft(
       return;
     }
     try {
-      encounterFormDate(latest.current, new Date(now));
+      if (!retainsUnknownAdmission(latest.current)) encounterFormDate(latest.current, new Date(now));
     } catch (error) {
       end();
       notify('اطلاعات کامل نیست', safeErrorMessage(error, 'ورودی‌ها را بررسی کنید.'));
