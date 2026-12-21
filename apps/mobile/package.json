@@ -50,7 +50,7 @@
     "@jest/globals": "^30.5.2",
     "@noble/ciphers": "^2.5.0",
     "@types/jalaali-js": "^1.2.0",
-    "@types/node": "^22.20.3",
+    "@types/node": "^22.20.8",
     "@types/react": "~19.2.2",
     "@types/sql.js": "^1.16.1",
     "babel-plugin-inline-import": "^3.0.0",
