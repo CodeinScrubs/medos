@@ -1,5 +1,21 @@
 # Handoff log
 
+## 2026-12-21 — Exercise the shipped decoder in Jest
+
+**Agent:** GPT-6 via Codex
+
+- The first full 0.11.76 run stopped before push. Nine suites imported
+  the router but Jest did not transform its ESM decoder. Include just the
+  upstream alias in the existing Babel allowlist. No mock or app change.
+- All 55 tests from the nine suites now pass. The signed arm64 release
+  and isolated QA builds have identical JS. The release map resolves
+  query-string through the workspace adapter to the upstream ESM module
+  and contains no copy of the old decoder.
+- Physical 0.11.75 results below remain specific to code 91. See #59
+  for final CI and code 92 device coverage.
+
+---
+
 ## 2026-12-20 — Use the upstream fixed URI decoder in Android 0.11.76
 
 **Agent:** GPT-6 via Codex

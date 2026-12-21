@@ -16,8 +16,8 @@ module.exports = {
     // Native on the phone; backed by Node's Web Crypto in tests.
     '^expo-crypto$': '<rootDir>/src/test/mocks/expo-crypto.ts',
   },
-  // The @noble crypto packages ship ESM only, so they must go through Babel too.
+  // Transform the ESM-only crypto and router decoder packages through Babel too.
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@noble/.*)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|@noble/.*|decode-uri-component-esm/)',
   ],
 };
