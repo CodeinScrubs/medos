@@ -151,6 +151,11 @@ function DischargeForm({
                 return items.length ? (
                   <Column key={kind} gap="xxs">
                     <Text variant="captionStrong">{title}</Text>
+                    {kind === 'order' ? (
+                      <Text variant="tiny" color="textMuted">
+                        پایان دستور بستری به معنی تجویز دارو برای منزل نیست.
+                      </Text>
+                    ) : null}
                     {items.map((item) => {
                       const decision = choices.get(formBasis(item));
                       const options =
@@ -181,6 +186,7 @@ function DischargeForm({
                                   ? 'درخواست‌شده'
                                   : 'در انتظار درخواست'
                                 : null,
+                              item.startAt ? `شروع: ${formatJalaliDateTime(item.startAt)}` : null,
                               item.dueAt ? formatJalaliDateTime(item.dueAt) : null,
                             ])}
                           </Consequence>
@@ -201,11 +207,9 @@ function DischargeForm({
                             disabled={locked}
                             layout="wrap"
                             hint={
-                              item.kind === 'order'
-                                ? 'پایان این دستور به معنی تجویز دارو برای منزل نیست.'
-                                : item.kind === 'task' && item.dueAt
-                                  ? 'کار لغو می‌شود و پیگیری با همان موعد و اولویت، کانال «سایر» و یادآور پیگیری ثبت می‌شود.'
-                                  : undefined
+                              item.kind === 'task' && item.dueAt
+                                ? 'کار لغو می‌شود و پیگیری با همان موعد و اولویت، کانال «سایر» و یادآور پیگیری ثبت می‌شود.'
+                                : undefined
                             }
                           />
                         </Column>

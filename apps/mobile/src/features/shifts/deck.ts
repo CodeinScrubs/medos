@@ -1,7 +1,8 @@
 import type { Encounter, Patient, ShiftPatient, Task } from '@/db/schema';
 import { admissionElapsed, formatAdmissionElapsed } from '@/features/encounters/logic';
 import { locationLabel } from '@/features/encounters/status';
-import { formatAge, formatJalali, formatJalaliDateTime } from '@/lib/jalali';
+import { patientAge } from '@/features/patients/logic';
+import { formatJalali, formatJalaliDateTime } from '@/lib/jalali';
 import { buildSearchText, fullName, joinLabels, searchTerms, toLatinDigits } from '@/lib/persian';
 
 export type ShiftDeckRow = {
@@ -29,7 +30,7 @@ export function matchesShiftDeck(row: ShiftDeckRow, query: string): boolean {
 }
 export function shiftPatientBrief(row: ShiftDeckRow, now: Date) {
   const { patient, encounter, member } = row;
-  const age = toLatinDigits(formatAge(patient.birthDate, patient.ageYears, now));
+  const age = toLatinDigits(patientAge(patient, now));
   const sex = patient.sex === 'female' ? 'F' : patient.sex === 'male' ? 'M' : patient.sex === 'other' ? 'other' : null;
   const elapsed =
     encounter && (encounter.isActive || encounter.dischargedAt)

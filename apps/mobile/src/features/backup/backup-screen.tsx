@@ -22,6 +22,7 @@ import {
   Toggle,
 } from '@/components/ui';
 import { useNow } from '@/components/use-now';
+import type { BackupRun } from '@/db/schema';
 import { writeSetting } from '@/db/settings';
 import { useLive } from '@/db/use-live';
 import { useSetting } from '@/db/use-setting';
@@ -143,6 +144,17 @@ const PHASE_LABEL: Record<string, string> = {
   database: 'جایگزینی اطلاعات…',
   done: 'تمام شد',
 };
+
+// A successfully packaged file may still be in the disposable app cache.
+// Sharing has a separate receipt and does not establish a folder copy.
+function historyBadge(run: BackupRun) {
+  if (run.status === 'running') return <Badge label="در حال انجام" tone="info" />;
+  if (run.status !== 'success') return <Badge label="ناموفق" tone="danger" />;
+  if (run.destination === 'cache') return <Badge label="بدون کپی در پوشه" tone="warning" />;
+  if (!run.destination || !/^(content|file):\/\//i.test(run.destination))
+    return <Badge label="مقصد نامشخص" tone="warning" />;
+  return <Badge label="کپی در پوشه" tone="success" />;
+}
 
 export function BackupScreen() {
   const { colors, radii, spacing } = useTheme();
@@ -466,18 +478,7 @@ export function BackupScreen() {
                         </Text>
                       ) : null}
                     </Column>
-                    <Badge
-                      label={
-                        run.status === 'success'
-                          ? run.destination === 'cache'
-                            ? 'ساخته شد'
-                            : 'کپی شد'
-                          : run.status === 'running'
-                            ? 'در حال انجام'
-                            : 'ناموفق'
-                      }
-                      tone={run.status === 'success' ? 'success' : run.status === 'running' ? 'info' : 'danger'}
-                    />
+                    {historyBadge(run)}
                   </Row>
                 </View>
               ))}

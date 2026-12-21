@@ -237,7 +237,11 @@ describe('editors survive database read failures', () => {
   });
 
   it('ignores a repeated discharge press without a spurious failed-save alert', async () => {
-    mockParams.encounterId = await openEncounter({ patientId, kind: 'admission' });
+    mockParams.encounterId = await openEncounter({
+      patientId,
+      kind: 'admission',
+      admittedAt: new Date('2026-09-23T12:00:00Z'),
+    });
     await render(<DischargeScreen />);
     jest.mocked(alertError).mockClear();
     const press = tree.root.findAllByType(Button).find((node) => node.props.label === 'ثبت ترخیص')!.props.onPress;

@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { RLM } from '@/lib/persian';
 
-import { allergyEntryTone, parseAgeYears, patientIdentity, patientPickerSublabel } from './logic';
+import { allergyEntryTone, parseAgeYears, patientAge, patientIdentity, patientPickerSublabel } from './logic';
 
 const NOW = new Date(2026, 8, 26);
 
@@ -40,6 +40,22 @@ describe('whole-year fallback age', () => {
       expect(parseAgeYears(input)).toEqual({ valid: false, value: null });
     },
   );
+});
+
+describe('reported age', () => {
+  const patient = {
+    ageUnit: 'week' as const,
+    ageEstimate: 2,
+    ageYears: null,
+    birthDate: null,
+    ageRecordedOn: '2026-09-25',
+  };
+  it('labels the date instead of aging a prior estimate and prefers exact birth identity', () => {
+    expect(patientAge(patient, NOW)).toMatch(/^حدود ۲ هفته‌ای در ۱۴۰۵/);
+    expect(patientAge({ ...patient, birthDate: '2026-09-20' }, NOW)).toBe('۶ روزه');
+    expect(patientAge({ ...patient, ageRecordedOn: '2026-09-27' }, NOW)).toBe('—');
+    expect(patientAge({ ...patient, ageEstimate: -2 }, NOW)).toBe('—');
+  });
 });
 
 describe('patientIdentity', () => {

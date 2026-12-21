@@ -243,8 +243,15 @@ describe('ordinary clinical mutations and permanent exact history', () => {
   });
   it('ends only active/held orders of the discharged episode and preserves the exact prior course', async () => {
     const episode = await openEncounter({ patientId, kind: 'admission', admittedAt: now });
-    const running = await createOrder({ patientId, kind: 'drug', name: 'Running', dose: '10 mg', frequency: 'BID' });
-    const held = await createOrder({ patientId, kind: 'drug', name: 'Held' });
+    const running = await createOrder({
+      patientId,
+      kind: 'drug',
+      startAt: now,
+      name: 'Running',
+      dose: '10 mg',
+      frequency: 'BID',
+    });
+    const held = await createOrder({ patientId, kind: 'drug', startAt: now, name: 'Held' });
     await setOrderStatus(held, 'held');
     const standing = t.db.transaction((tx) => {
       const id = 'standing';
@@ -319,7 +326,7 @@ describe('ordinary clinical mutations and permanent exact history', () => {
 describe('failure and compatibility boundaries', () => {
   it('rolls back encounter/patient/order/search/audit changes if history cannot be written', async () => {
     const episode = await openEncounter({ patientId, kind: 'admission', admittedAt: now, ward: 'Synthetic ward' });
-    await createOrder({ patientId, kind: 'drug', name: 'Synthetic active' });
+    await createOrder({ patientId, kind: 'drug', startAt: now, name: 'Synthetic active' });
     const before = databaseRows(t);
     t.sqlite.exec(
       "CREATE TRIGGER reject_history BEFORE INSERT ON clinical_versions BEGIN SELECT RAISE(ABORT, 'Synthetic history failure'); END",

@@ -26,6 +26,10 @@ export const patients = sqliteTable(
     birthDate: isoDate('birth_date'),
     /** Used when only an approximate age is known, which is the norm on the ward. */
     ageYears: integer('age_years'),
+    /** Other units are never rounded into years. An old undated estimate stays undated. */
+    ageEstimate: integer('age_estimate'),
+    ageUnit: text('age_unit', { enum: ['day', 'week', 'month', 'year'] }),
+    ageRecordedOn: isoDate('age_recorded_on'),
 
     // Contact
     phone: text('phone'),
@@ -580,6 +584,8 @@ export const labValues = sqliteTable(
     unit: text('unit'),
     refLow: real('ref_low'),
     refHigh: real('ref_high'),
+    /** Only mark limits the form actually suggested. Null includes legacy/unknown origin. */
+    presetRange: bool('preset_range'),
     flag: text('flag', { enum: ['normal', 'high', 'low', 'critical_high', 'critical_low'] }),
     notes: text('notes'),
     sortOrder: integer('sort_order')

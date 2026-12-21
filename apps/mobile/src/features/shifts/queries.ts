@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import { audit } from '@/db/audit';
-import { db, type Database } from '@/db/client';
+import { db, type Database, type DbTransaction } from '@/db/client';
 import { encounters, patients, shiftPatients, shifts, tasks, type Shift, type ShiftPatient } from '@/db/schema';
 import { resolveActiveEncounterId } from '@/features/encounters/queries';
 import { activeEncounterIdQuery } from '@/features/encounters/status';
+import { CURRENT_STATUSES } from '@/features/patients/logic';
 import { datasetGeneration, withDatasetWrite } from '@/lib/dataset-write';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
@@ -23,6 +24,27 @@ import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
 const alive = isNull(shifts.deletedAt);
 const memberAlive = isNull(shiftPatients.deletedAt);
+
+// Exclude even the hidden slots of patients discharged during this shift.
+// Re-adding one of those slots would appear to succeed but change nothing.
+export function shiftCandidatesQuery(shiftId: string | null) {
+  return db
+    .select({ patient: patients })
+    .from(patients)
+    .leftJoin(
+      shiftPatients,
+      and(eq(shiftPatients.shiftId, shiftId ?? ''), eq(shiftPatients.patientId, patients.id), memberAlive),
+    )
+    .where(
+      and(
+        shiftId ? undefined : sql`0`,
+        isNull(patients.deletedAt),
+        inArray(patients.status, CURRENT_STATUSES),
+        isNull(shiftPatients.id),
+      ),
+    )
+    .orderBy(desc(patients.starred), desc(patients.updatedAt), asc(patients.id));
+}
 
 export function activeShiftQuery() {
   return db
@@ -56,7 +78,9 @@ export function activeShiftWorkspaceQuery(reader: Pick<Database, 'select'> = db,
     .limit(1);
   // An active episode wins over historical or manually entered status.
   const discharged = sql<boolean>`coalesce(${encounters.isActive}, 0) = 0 and
-    (${encounters.dischargedAt} is not null or coalesce(${patients.status} = 'discharged', 0))`.mapWith(Boolean);
+    (${encounters.dischargedAt} is not null or coalesce(${patients.status} in ('discharged','archived','deceased'), 0))`.mapWith(
+    Boolean,
+  );
   const nextTask = reader
     .select({ id: tasks.id })
     .from(tasks)
@@ -277,61 +301,68 @@ export async function addPatientToShift(
   patientId: string,
   options: { encounterId?: string | null; shiftSummary?: string | null } = {},
 ): Promise<string> {
-  return db.transaction((tx) => {
-    const shift = tx
-      .select({ id: shifts.id })
-      .from(shifts)
-      .where(and(alive, eq(shifts.isActive, true), eq(shifts.id, shiftId)))
-      .get();
-    const patient = tx
-      .select({ id: patients.id })
-      .from(patients)
-      .where(and(isNull(patients.deletedAt), eq(patients.id, patientId)))
-      .get();
-    if (!shift || !patient) throw new Error('بیمار یا شیفت در دسترس نیست.');
+  return db.transaction((tx) => addPatientToShiftInTransaction(tx, shiftId, patientId, options));
+}
 
-    const existing = tx
-      .select()
-      .from(shiftPatients)
-      .where(and(memberAlive, eq(shiftPatients.shiftId, shiftId), eq(shiftPatients.patientId, patientId)))
-      .orderBy(asc(shiftPatients.createdAt), asc(shiftPatients.id))
+/** A new chart, its shift slot and draft retirement must succeed together. */
+export function addPatientToShiftInTransaction(
+  tx: DbTransaction,
+  shiftId: string,
+  patientId: string,
+  options: { encounterId?: string | null; shiftSummary?: string | null } = {},
+): string {
+  const shift = tx
+    .select({ id: shifts.id })
+    .from(shifts)
+    .where(and(alive, eq(shifts.isActive, true), eq(shifts.id, shiftId)))
+    .get();
+  const patient = tx
+    .select({ id: patients.id })
+    .from(patients)
+    .where(and(isNull(patients.deletedAt), inArray(patients.status, CURRENT_STATUSES), eq(patients.id, patientId)))
+    .get();
+  if (!shift || !patient) throw new Error('بیمار یا شیفت در دسترس نیست.');
+
+  const existing = tx
+    .select()
+    .from(shiftPatients)
+    .where(and(memberAlive, eq(shiftPatients.shiftId, shiftId), eq(shiftPatients.patientId, patientId)))
+    .orderBy(asc(shiftPatients.createdAt), asc(shiftPatients.id))
+    .get();
+  if (existing) return existing.id;
+
+  const last = tx
+    .select({ sortOrder: shiftPatients.sortOrder })
+    .from(shiftPatients)
+    .where(and(memberAlive, eq(shiftPatients.shiftId, shiftId)))
+    .orderBy(desc(shiftPatients.sortOrder))
+    .get();
+
+  const encounterId = options.encounterId !== undefined ? options.encounterId : resolveActiveEncounterId(patientId, tx);
+  if (encounterId != null) {
+    const encounter = tx
+      .select({ id: encounters.id })
+      .from(encounters)
+      .where(and(eq(encounters.id, encounterId), eq(encounters.patientId, patientId), isNull(encounters.deletedAt)))
       .get();
-    if (existing) return existing.id;
+    if (!encounter) throw new Error('این نوبت مراجعه متعلق به بیمار نیست یا حذف شده است.');
+  }
 
-    const last = tx
-      .select({ sortOrder: shiftPatients.sortOrder })
-      .from(shiftPatients)
-      .where(and(memberAlive, eq(shiftPatients.shiftId, shiftId)))
-      .orderBy(desc(shiftPatients.sortOrder))
-      .get();
-
-    const encounterId =
-      options.encounterId !== undefined ? options.encounterId : resolveActiveEncounterId(patientId, tx);
-    if (encounterId != null) {
-      const encounter = tx
-        .select({ id: encounters.id })
-        .from(encounters)
-        .where(and(eq(encounters.id, encounterId), eq(encounters.patientId, patientId), isNull(encounters.deletedAt)))
-        .get();
-      if (!encounter) throw new Error('این نوبت مراجعه متعلق به بیمار نیست یا حذف شده است.');
-    }
-
-    const id = newId();
-    tx.insert(shiftPatients)
-      .values({
-        id,
-        ...stamps(),
-        shiftId,
-        patientId,
-        encounterId,
-        sortOrder: (last?.sortOrder ?? 0) + 1,
-        shiftSummary: options.shiftSummary?.trim() || null,
-        handoffNote: null,
-        reviewedAt: null,
-      })
-      .run();
-    return id;
-  });
+  const id = newId();
+  tx.insert(shiftPatients)
+    .values({
+      id,
+      ...stamps(),
+      shiftId,
+      patientId,
+      encounterId,
+      sortOrder: (last?.sortOrder ?? 0) + 1,
+      shiftSummary: options.shiftSummary?.trim() || null,
+      handoffNote: null,
+      reviewedAt: null,
+    })
+    .run();
+  return id;
 }
 
 /** Read the episode with each candidate so the displayed count has a clinical basis. */

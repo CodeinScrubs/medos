@@ -894,6 +894,16 @@ function NoteEditor({
           />
         )}
 
+        {autosaveLine ? (
+          <Text
+            variant="caption"
+            accessibilityLiveRegion={autosave.status === 'failed' ? 'polite' : 'none'}
+            style={{ color: autosave.status === 'failed' ? colors.danger : colors.textMuted }}
+          >
+            {autosaveLine}
+          </Text>
+        ) : null}
+
         <QuickDateField
           onValidityChange={dateValidation.setValid}
           label="زمان"
@@ -987,11 +997,6 @@ function NoteEditor({
           </View>
           <Button label="انصراف" variant="ghost" onPress={leave} haptic={false} disabled={saving} />
         </Row>
-        {autosaveLine ? (
-          <Text variant="tiny" style={{ color: autosave.status === 'failed' ? colors.danger : colors.textFaint }}>
-            {autosaveLine}
-          </Text>
-        ) : null}
       </Column>
 
       <PickerModal

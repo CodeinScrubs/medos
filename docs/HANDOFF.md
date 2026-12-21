@@ -1,5 +1,105 @@
 # Handoff log
 
+## 2026-12-21 — Exercise the shipped decoder in Jest
+
+**Agent:** GPT-6 via Codex
+
+- The first full 0.11.76 run stopped before push. Nine suites imported
+  the router but Jest did not transform its ESM decoder. Include just the
+  upstream alias in the existing Babel allowlist. No mock or app change.
+- All 55 tests from the nine suites now pass. The signed arm64 release
+  and isolated QA builds have identical JS. The release map resolves
+  query-string through the workspace adapter to the upstream ESM module
+  and contains no copy of the old decoder.
+- Physical 0.11.75 results below remain specific to code 91. See #59
+  for final CI and code 92 device coverage.
+
+---
+
+## 2026-12-20 — Use the upstream fixed URI decoder in Android 0.11.76
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Code 92 keeps Expo Router 57 and query-string 7. The 0.11.75 release
+  source map included the [affected decoder](https://github.com/advisories/GHSA-qr28-fpjm-wq7f).
+  query-string needs a callable CommonJS export. The fixed
+  decode-uri-component 0.5.1 package is ESM.
+- The private workspace in packages/uri-decoder exposes only the required
+  0.2.x interface. Its build metadata identifies the adapter. All decoding
+  goes through the exact upstream 0.5.1 npm alias in the lockfile. No
+  patching installed files or copying vendor code. Remove this workspace
+  and its workflow test when upgrading to a router without this dependency.
+- No schema, medical logic or backup changes since code 91.
+
+**Verified**
+- The 0.11.75 display fixes passed focused tests. The device showed an
+  acknowledged general note without scrolling and a cache-only backup
+  warning in history. Reopened and published one recovered note. The
+  installed release matched the signed APK and opened Shift and Backup.
+- Local npm dependency resolution and the workflow test confirm that the
+  router receives the upstream function. Persian text, plus, percent,
+  spaces and multiple parameters round-trip. See #59 for the final commit's
+  full test, Android bundle and physical acceptance results.
+
+**Not verified**
+- Offline Expo SDK checks and the online recommendation differ for the
+  development runner. Keep the existing Jest 30 integration for now. The
+  isolated Jest 29 comparison also timed out on a cold list test. Retest
+  tooling separately. Keep #21 open for the remaining acceptance gates.
+
+---
+
+## 2026-12-20 — Verify the 0.11.75 ward upgrade on Android
+
+**Agent:** GPT-6 via Codex
+
+**Changed**
+- Create the chart and shift slot together, or keep the draft. Recheck
+  duplicates and the target shift. Keep closed slots out of intake and the
+  live deck while retaining access to outstanding patient tasks.
+- Migration 0034 adds nullable reported age, unit, observation day and lab
+  limit provenance. Keep older estimates undated. Recheck new suggested
+  limits on sample date edits. Only matching, present sheet photos can
+  support a panel without values. The archive format is unchanged.
+- Reject a discharge before admission or order start at input precision.
+  Preserve date-only uncertainty and guard delayed navigation.
+- On the phone the draft acknowledgment was below the visible note
+  controls. Move it next to the writing area. Distinguish cache-only and
+  unknown destinations from folder copies in backup history. No new
+  header, persistence, or delivery acknowledgment behavior.
+- Take 15 compatible updates from #56, isolating seven Expo pins. Keep
+  Node types and ESLint major upgrades coordinated with the toolchain.
+
+**Verified**
+- Typecheck, ESLint, Expo version check and migration regeneration.
+  The stronger time checks found fixtures using wall time for historical
+  orders. Fixed the fixtures and verified the 26 history tests. See the
+  integration PR for full check, bundle and CodeQL results.
+- Signed arm64 code 91, matching JS bundle in release and isolated QA.
+  Physical QA in-place upgrade from code 90 preserved every prior field
+  across 12 synthetic tables. Integrity and foreign-key checks passed.
+  Traversed 40 different active charts and wrapped with no new review
+  marks. The two discharged members stayed hidden and the open task
+  remained accessible. Selected ABG and VBG separately (3 and 2 of 6).
+- On that candidate, a live discharge required a decision and retained an
+  open task. A new admission changed the displayed ward and cleared the
+  review mark, preserving the original slot. An acknowledged note survived
+  force-stop, then published once with a matching history version. With no
+  backup folder, the warning appeared and last delivery remained unset.
+  See PR #59 for results after the two display changes.
+- Force-stopped QA after draft acknowledgment. Reopened a 12-day estimate
+  and saved exactly one new chart and slot, without fabricating an admission
+  or DOB. No repeat offer in intake. No matching Android crash entries.
+
+**Not verified**
+- No guarantee for unacknowledged keystrokes, power loss, low storage,
+  provider or key loss, a second-device restore, or clinical interpretation.
+  See [remaining work](IMPLEMENTATION.md) and #21. Use the signed release
+  for real work. QA contains synthetic records and is debuggable.
+
+---
+
 ## 2026-12-14 — Use sample-day age for automatic lab ranges
 
 **Agent:** GPT-6 via Codex

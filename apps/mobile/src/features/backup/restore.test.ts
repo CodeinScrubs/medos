@@ -697,6 +697,32 @@ describe('importTables', () => {
     expect(await names(live)).toEqual([]);
   });
 
+  it('restores estimates as recorded and keeps unmigrated age-only archives undated', async () => {
+    await addPatient(backup, 'Estimate', { ageEstimate: 6, ageUnit: 'week', ageRecordedOn: '2026-09-28' });
+    attachAsBackup(live, backup);
+    importTables(live.conn);
+    expect(live.db.select().from(patients).get()).toMatchObject({
+      ageYears: null,
+      ageEstimate: 6,
+      ageUnit: 'week',
+      ageRecordedOn: '2026-09-28',
+      birthDate: null,
+    });
+  });
+  it('does not assign a date or unit to older archive rows', async () => {
+    await addPatient(backup, 'Legacy', { ageYears: 12 });
+    backup.conn.execSync(
+      'ALTER TABLE patients DROP COLUMN age_estimate; ALTER TABLE patients DROP COLUMN age_unit; ALTER TABLE patients DROP COLUMN age_recorded_on; ALTER TABLE lab_values DROP COLUMN preset_range;',
+    );
+    attachAsBackup(live, backup);
+    importTables(live.conn);
+    expect(live.db.select().from(patients).get()).toMatchObject({
+      ageYears: 12,
+      ageEstimate: null,
+      ageUnit: null,
+      ageRecordedOn: null,
+    });
+  });
   it('restores exact raw patient form drafts without publishing their invalid fields', async () => {
     const patientId = await addPatient(backup, 'Draft target', { ageYears: 24, birthDate: '2001-08-03' });
     const patient = backup.db.select().from(patients).get()!;

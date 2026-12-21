@@ -11,7 +11,6 @@ import { Badge, Button, Card, Column, EmptyState, IconButton, Input, Row, Screen
 import { useNow } from '@/components/use-now';
 import { useLive } from '@/db/use-live';
 import { patientPickerSublabel } from '@/features/patients/logic';
-import { patientListQuery } from '@/features/patients/queries';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { formatJalaliDateTime } from '@/lib/jalali';
 import { fullName, joinLabels, toPersianDigits } from '@/lib/persian';
@@ -24,6 +23,7 @@ import {
   admittedForShiftQuery,
   endShift,
   reorderShiftPatients,
+  shiftCandidatesQuery,
   shiftProgress,
   startShift,
 } from './queries';
@@ -60,7 +60,8 @@ function ShiftScreenContent() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const shownCount = rows.filter((row) => matchesShiftDeck(row, search)).length;
 
-  const [picking, setPicking] = useState(false);
+  const [pickerShiftId, setPickerShiftId] = useState<string | null>(null);
+  const picking = !!shift && shift.id === pickerShiftId;
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
@@ -69,11 +70,11 @@ function ShiftScreenContent() {
     error: patientsError,
     loading: patientsLoading,
     retry: retryPatients,
-  } = useLive(patientListQuery());
+  } = useLive(shiftCandidatesQuery(picking ? pickerShiftId : null), [picking, pickerShiftId]);
 
   const patientItems: PickerItem[] = useMemo(
     () =>
-      (patientRows ?? []).map((p) => ({
+      (patientRows ?? []).map(({ patient: p }) => ({
         id: p.id,
         label: fullName(p.firstName, p.lastName),
         sublabel: patientPickerSublabel(p),
@@ -227,7 +228,7 @@ function ShiftScreenContent() {
                   variant="secondary"
                   size="sm"
                   disabled={busy || blocked}
-                  onPress={() => setPicking(true)}
+                  onPress={() => setPickerShiftId(shift.id)}
                 />
                 <IconButton
                   label={optionsOpen ? 'بستن گزینه‌های شیفت' : 'گزینه‌های شیفت'}
@@ -342,11 +343,26 @@ function ShiftScreenContent() {
       <PickerModal
         visible={picking && !blocked && !patientsError && !busy}
         title="افزودن بیمار به شیفت"
+        notice={
+          shift && picking ? (
+            <Button
+              variant="secondary"
+              label="پروندهٔ جدید در این شیفت"
+              icon="person-add-outline"
+              onPress={() => {
+                if (blocked || writing.current || busy) return;
+                setPickerShiftId(null);
+                setSelectedPatientId(null);
+                void scope.perform(() => router.push({ pathname: '/patient/new', params: { shiftId: shift.id } }));
+              }}
+            />
+          ) : null
+        }
         items={patientItems}
         selectedId={selectedPatientId}
         emptyText={patientsLoading ? 'در حال خواندن…' : 'بیماری پیدا نشد'}
         onClose={() => {
-          setPicking(false);
+          setPickerShiftId(null);
           setSelectedPatientId(null);
         }}
         onSelect={(item) => {
@@ -356,7 +372,8 @@ function ShiftScreenContent() {
             patientsError ||
             patientsLoading ||
             writing.current ||
-            !patientRows?.some((p) => p.id === item.id)
+            !picking ||
+            !patientRows?.some(({ patient }) => patient.id === item.id)
           )
             return;
           setSelectedPatientId(item.id);
@@ -364,7 +381,7 @@ function ShiftScreenContent() {
           setBusy(true);
           void withDatasetWrite(scope.generation, () => addPatientToShift(shift.id, item.id))
             .then(() => {
-              setPicking(false);
+              setPickerShiftId(null);
               setSelectedPatientId(null);
             })
             .catch((e) => alertError('اضافه نشد', e))

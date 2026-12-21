@@ -29,7 +29,7 @@ import { formBasis } from '@/lib/form-document';
 import { newId, softDelete, stamps, touch } from '@/lib/ids';
 
 import type { DischargeWorkDecision } from './form-draft';
-import { statusAfterDischarge, statusForEncounterKind } from './logic';
+import { precedesStart, statusAfterDischarge, statusForEncounterKind } from './logic';
 import { activeEncounterIdQuery, activeEncounterQuery, encounterRecencyOrder, statusFor } from './status';
 
 const alive = isNull(encounters.deletedAt);
@@ -223,6 +223,16 @@ export function updateEncounterInTransaction(
 ): void {
   if (patch.admittedAt && !Number.isFinite(patch.admittedAt.getTime())) throw new Error('تاریخ بستری معتبر نیست.');
   const current = requireEncounter(tx, id);
+  if (
+    current.dischargedAt &&
+    (patch.admittedAt !== undefined || patch.admittedAtHasTime !== undefined) &&
+    precedesStart(
+      current.dischargedAt,
+      patch.admittedAt === undefined ? current.admittedAt : patch.admittedAt,
+      patch.admittedAtHasTime ?? current.admittedAtHasTime,
+    )
+  )
+    throw new Error('زمان ترخیص نمی‌تواند پیش از پذیرش باشد.');
   withClinicalHistory(tx, 'encounter', id, now, () =>
     tx
       .update(encounters)
@@ -284,6 +294,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
       status: sql<string>`${orders.status}`,
       dueAt: sql`null`.mapWith((milliseconds: number): Date | null => new Date(milliseconds)),
       changedAt: orders.updatedAt,
+      startAt: orders.startAt,
     })
     .from(orders)
     .where(endingOrders(patientId, encounterId))
@@ -298,6 +309,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
           status: sql<string>`${tasks.status}`,
           dueAt: tasks.dueAt,
           changedAt: tasks.updatedAt,
+          startAt: sql<Date | null>`null`,
         })
         .from(tasks)
         .where(
@@ -320,6 +332,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
           status: sql<string>`${consultations.status}`,
           dueAt: sql<Date | null>`null`,
           changedAt: consultations.updatedAt,
+          startAt: sql<Date | null>`null`,
         })
         .from(consultations)
         .where(
@@ -344,6 +357,7 @@ export function dischargeWorkQuery(patientId: string, encounterId: string, reade
           status: sql<string>`${followUps.status}`,
           dueAt: followUps.dueAt,
           changedAt: followUps.updatedAt,
+          startAt: sql<Date | null>`null`,
         })
         .from(followUps)
         .where(
@@ -415,6 +429,8 @@ function applyDischargeWorkDecisions(
         .get();
       if (!order || order.encounterId !== item.encounterId)
         throw new Error('یکی از دستورهای بستری تغییر کرده است؛ فهرست را دوباره بررسی کنید.');
+      if (precedesStart(dischargedAt, order.startAt))
+        throw new Error('شروع یک دستور بعد از ترخیص است. زمان دستور یا ترخیص را اصلاح کنید.');
       withClinicalHistory(tx, 'order', order.id, now, () =>
         tx
           .update(orders)
@@ -600,6 +616,8 @@ export function dischargeEncounterInTransaction(
     .where(and(alive, eq(encounters.patientId, current.patientId), eq(encounters.isActive, true)))
     .get()?.n;
   if (activeCount !== 1) throw new Error('بیش از یک نوبت فعال وجود دارد؛ ابتدا نوبت‌های پرونده را بررسی کنید.');
+  if (precedesStart(input.dischargedAt, current.admittedAt, current.admittedAtHasTime))
+    throw new Error('زمان ترخیص نمی‌تواند پیش از پذیرش باشد.');
   const effects = applyDischargeWorkDecisions(
     tx,
     current.patientId,

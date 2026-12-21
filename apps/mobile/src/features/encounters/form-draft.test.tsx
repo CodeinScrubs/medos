@@ -25,6 +25,8 @@ import { openEncounter, updateEncounter } from './queries';
 let mockPatientId: string;
 let mockEncounterId: string | undefined;
 let mockFlush: (() => Promise<boolean>) | null;
+let mockFocused = true;
+jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ isFocused: () => mockFocused }) }));
 const mockBack = jest.fn();
 const mockListeners = new Set<(event: { tableName: string }) => void>();
 jest.mock('expo-router', () => ({
@@ -117,6 +119,7 @@ beforeEach(async () => {
   mockEncounterId = undefined;
   mockFlush = null;
   discharge = false;
+  mockFocused = true;
   mockBack.mockReset();
   mockListeners.clear();
   jest.mocked(alertError).mockClear();
@@ -522,6 +525,21 @@ describe('episode form original intent', () => {
       await expect(picker.props.onCreate('Synthetic related record')).rejects.toBeInstanceOf(DatasetChangedError);
     });
     expect(databaseRows(t)).toEqual(before);
+  });
+  it('does not pop a different screen when a discharge acknowledgment arrives late', async () => {
+    await prepare('discharge');
+    const original = draftQueries.commitEncounterFormDraft;
+    jest.spyOn(draftQueries, 'commitEncounterFormDraft').mockImplementationOnce(async (...args) => {
+      const id = await original(...args);
+      mockFocused = false;
+      return id;
+    });
+    await click('ثبت ترخیص');
+    expect(t.db.select().from(encounters).get()?.isActive).toBe(false);
+    expect(mockBack).not.toHaveBeenCalled();
+    mockFocused = true;
+    await click('بستن');
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
   it('retains admission through final publication acknowledgment', async () => {
     const original = draftQueries.commitEncounterFormDraft;

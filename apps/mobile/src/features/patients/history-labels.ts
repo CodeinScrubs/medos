@@ -3,6 +3,8 @@ import { resultStageLabel } from '@/features/followups/labels';
 import { type ClinicalHistoryKind, type HistoryRow } from '@/lib/clinical-history';
 import { formatJalali, formatJalaliDateTime } from '@/lib/jalali';
 
+import { AGE_UNITS } from './labels';
+
 export const HISTORY_KIND_LABEL: Record<ClinicalHistoryKind, string> = {
   patient: 'پرونده',
   contact: 'همراه',
@@ -31,7 +33,11 @@ const FIELD_LABEL: Record<string, string> = {
   fileNumber: 'شماره پرونده',
   sex: 'جنس',
   birthDate: 'تاریخ تولد',
-  ageYears: 'سن ثبت‌شده',
+  ageYears: 'سن ثبت‌شده به سال',
+  ageEstimate: 'سن تقریبی',
+  ageUnit: 'واحد سن',
+  ageRecordedOn: 'تاریخ ثبت سن',
+  presetRange: 'محدودهٔ پیشنهادی برنامه',
   phone: 'تلفن',
   city: 'شهر',
   address: 'آدرس',
@@ -154,10 +160,13 @@ export function historyFields(current: HistoryRow, previous?: HistoryRow) {
 export function historyValue(row: HistoryRow, key: string): string {
   if (!(key in row.fields)) return 'ثبت نشده';
   const value = row.fields[key];
+  if (key === 'ageUnit' && typeof value === 'string' && Object.hasOwn(AGE_UNITS, value))
+    return AGE_UNITS[value as keyof typeof AGE_UNITS];
   if (key === 'resultStage' && (value === null || typeof value === 'string')) return resultStageLabel(value);
   if (value === null) return 'خالی';
   if (row.dates.includes(key) && typeof value === 'number') return formatJalaliDateTime(value);
-  if (['birthDate', 'onsetDate'].includes(key) && typeof value === 'string') return formatJalali(value);
+  if (['birthDate', 'onsetDate', 'ageRecordedOn'].includes(key) && typeof value === 'string')
+    return formatJalali(value);
   if (typeof value === 'boolean') return value ? 'بله' : 'خیر';
   if (typeof value === 'string') return value === '' ? 'متن خالی' : value;
   return JSON.stringify(value);

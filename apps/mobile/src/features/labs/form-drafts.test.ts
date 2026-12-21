@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { eq } from 'drizzle-orm';
 
 import { tablesOf } from '@/db/query-tables';
-import { labFormDrafts, labPanels, labValues, patients } from '@/db/schema';
+import { attachments, labFormDrafts, labPanels, labValues, patients } from '@/db/schema';
 import { importTables } from '@/features/backup/import';
 import { openEncounter } from '@/features/encounters/queries';
 import { createPatient } from '@/features/patients/queries';
 import { DatasetChangedError, datasetGeneration } from '@/lib/dataset-write';
-import { newId, softDelete } from '@/lib/ids';
+import { newId, softDelete, stamps } from '@/lib/ids';
 import { databaseRows, snapshotDataset } from '@/test/dataset-snapshot';
 import { useTestDatabase } from '@/test/db-client';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
@@ -27,6 +27,7 @@ import {
   discardLabFormDraft,
   inspectLabForm,
   labFormQuery,
+  labSheetPhotosQuery,
   replaceLabFormDraft,
   saveLabFormDraft,
 } from './form-draft-queries';
@@ -82,6 +83,40 @@ async function panel() {
 }
 
 describe('raw laboratory drafts and atomic publication on migrated SQLite', () => {
+  it('requires a present, patient-owned sheet before clearing the last transcribed value', async () => {
+    const panelId = await panel();
+    const raw = document(panelId);
+    raw.fields.rows = [];
+    await saveLabFormDraft('sheet', patientId, panelId, raw, 0);
+    const other = await createPatient({ firstName: 'Other', lastName: 'Chart' });
+    const sheet = {
+      ...stamps(),
+      patientId,
+      entityId: panelId,
+      entityType: 'lab_panel' as const,
+      kind: 'lab_sheet' as const,
+      relativePath: 'media/test.jpg',
+    };
+    t.db
+      .insert(attachments)
+      .values([
+        { ...sheet, id: newId(), patientId: other },
+        { ...sheet, id: newId(), kind: 'voice' },
+        { ...sheet, id: newId(), isMissing: true },
+        { ...sheet, id: newId(), ...softDelete() },
+      ])
+      .run();
+    expect(labSheetPhotosQuery(patientId, panelId).all()).toHaveLength(0);
+    await expect(commitLabFormDraft('sheet', patientId, panelId, 1, now)).rejects.toThrow('هیچ مقداری');
+    expect(draft().deletedAt).toBeNull();
+    expect(clinical().values[0]?.deletedAt).toBeNull();
+    t.db
+      .insert(attachments)
+      .values({ ...sheet, id: newId() })
+      .run();
+    await commitLabFormDraft('sheet', patientId, panelId, 1, now);
+    expect(clinical().values[0]?.deletedAt).not.toBeNull();
+  });
   it('drops only automatic limits when the sample predates the adult birthday', () => {
     const patient = { birthDate: '2008-10-08', sex: null };
     const fields = document().fields;
@@ -110,6 +145,24 @@ describe('raw laboratory drafts and atomic publication on migrated SQLite', () =
     t.db.update(patients).set({ birthDate: '2008-10-08' }).run();
     await commitLabFormDraft('age', patientId, null, 1, now);
     expect(clinical().values[0]).toMatchObject({ refLow: 3.5, refHigh: 5.1 });
+  });
+  it('remembers the origin across publication so re-dating a saved sample cannot retain adult suggestions', async () => {
+    const patient = { birthDate: '2008-10-08', sex: null };
+    t.db.update(patients).set(patient).run();
+    const raw = document();
+    raw.fields.rows[0] = { ...raw.fields.rows[0]!, unit: 'mEq/L', presetRange: true };
+    raw.fields.rows.push({ ...raw.fields.rows[0]!, key: newId(), analyte: 'Manual', presetRange: undefined });
+    await saveLabFormDraft('before', patientId, null, raw, 0);
+    const panelId = await commitLabFormDraft('before', patientId, null, 1, now);
+    const reopened = document(panelId);
+    expect(reopened.fields.rows[0]?.presetRange).toBe(true);
+    reopened.fields = changeSampleDate(reopened.fields, { dateText: '1405/07/15' }, patient, now);
+    await saveLabFormDraft('edit', patientId, panelId, reopened, 0);
+    await commitLabFormDraft('edit', patientId, panelId, 1, now);
+    expect(clinical().values.filter((v) => !v.deletedAt)).toMatchObject([
+      { analyte: 'K', refLow: null, refHigh: null, flag: null, presetRange: null },
+      { analyte: 'Manual', refLow: 3.5, refHigh: 5.1, presetRange: null },
+    ]);
   });
   it('publishes legacy drafts and preserves specimen and method across a subsequent edit', async () => {
     const panelId = await panel();

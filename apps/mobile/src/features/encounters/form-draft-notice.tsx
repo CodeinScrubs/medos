@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   dischargeType: 'نوع ترخیص',
   nextStatus: 'وضعیت بعد از ترخیص',
   outcomeNotes: 'خلاصهٔ نتیجه',
+  workDecisions: 'تصمیم‌های ترخیص',
 };
 function display(
   doc: EncounterFormDocument,
@@ -33,6 +34,16 @@ function display(
     if (key === 'placeId') return fields.placeId ? name('place', fields.placeId) : '—';
     if (key === 'attendingId') return fields.attendingId ? name('doctor', fields.attendingId) : '—';
   } else {
+    if (key === 'workDecisions') {
+      const actions = {
+        keep: 'باز بماند',
+        handoff: 'مستقل از بستری',
+        cancel: 'لغو',
+        convert: 'تبدیل به پیگیری',
+        end: 'پایان با ترخیص',
+      };
+      return fields.workDecisions.map((d) => actions[d.action]).join('، ') || 'بدون تصمیم';
+    }
     if (key === 'dischargeType') return DISCHARGE_TYPE_LABELS[fields.dischargeType];
     if (key === 'nextStatus')
       return { discharged: 'ترخیص‌شده', followup: 'ادامهٔ پیگیری', outpatient: 'سرپایی' }[fields.nextStatus];

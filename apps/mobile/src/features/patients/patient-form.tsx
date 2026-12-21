@@ -12,13 +12,13 @@ import type { Patient } from '@/db/schema';
 import { useLive } from '@/db/use-live';
 import { CHOOSABLE_STATUSES, isChoosableStatus } from '@/features/encounters/status';
 import { assertDatasetWrite } from '@/lib/dataset-write';
-import { parseJalaliInput, toIsoDate } from '@/lib/jalali';
+import { formatJalali, parseJalaliInput, toIsoDate } from '@/lib/jalali';
 import { isValidNationalId, toLatinDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
 import { PatientFormDraftNotice } from './form-draft-notice';
 import { patientFormDraftQuery } from './form-draft-queries';
-import { BLOOD_TYPES, PATIENT_STATUS, SEX_LABELS } from './labels';
+import { AGE_UNITS, BLOOD_TYPES, PATIENT_STATUS, SEX_LABELS } from './labels';
 import { patientFormSeed, usePatientFormDraft, type PatientFormSeed } from './use-form-draft';
 
 /** Read the draft before mounting an editor; read failures must never look like an empty form. */
@@ -26,10 +26,12 @@ export function PatientForm({
   patient,
   readNotice,
   generation: expectedGeneration,
+  shiftId,
 }: {
   patient?: Patient;
   readNotice?: ReactNode;
   generation?: number;
+  shiftId?: string;
 }) {
   const { generation, stale } = useDatasetIntent(expectedGeneration);
   const { data, error, retry } = useLive(patientFormDraftQuery(patient?.id ?? null), [patient?.id]);
@@ -66,6 +68,7 @@ export function PatientForm({
   return (
     <PatientFormEditor
       key={seed.generation}
+      shiftId={shiftId}
       seed={seed.value}
       generation={generation}
       readNotice={notice}
@@ -79,11 +82,13 @@ export function PatientForm({
 
 function PatientFormEditor({
   seed,
+  shiftId,
   generation,
   readNotice,
   onReset,
 }: {
   seed: PatientFormSeed;
+  shiftId?: string;
   generation: number;
   readNotice: ReactNode;
   onReset: (seed: PatientFormSeed) => void;
@@ -166,10 +171,23 @@ function PatientFormEditor({
               error={errors.ageYears}
               keyboardType="number-pad"
               numericFold
-              placeholder="سال کامل"
+              placeholder={AGE_UNITS[form.ageUnit]}
             />
           </View>
         </Row>
+
+        {form.ageYears.trim() || form.ageUnit !== 'year' ? (
+          <Segmented
+            disabled={saving || !!editing.completedId}
+            label={form.ageRecordedOn ? `سن تقریبی در ${formatJalali(form.ageRecordedOn)}` : 'واحد سن تقریبی'}
+            value={form.ageUnit}
+            options={(Object.keys(AGE_UNITS) as (keyof typeof AGE_UNITS)[]).map((value) => ({
+              value,
+              label: AGE_UNITS[value],
+            }))}
+            onChange={(unit) => set('ageUnit', unit)}
+          />
+        ) : null}
 
         {/*
           "بستری" is not here on purpose: being on a ward is what an open
@@ -206,6 +224,17 @@ function PatientFormEditor({
           hint="این خط در لیست بیماران دیده می‌شود و کمک می‌کند سریع یادتان بیاید"
         />
 
+        {shiftId && !isEdit && !editing.completedId ? (
+          <Button
+            label="ثبت و افزودن به شیفت"
+            icon="person-add-outline"
+            full
+            loading={saving}
+            onPress={() => {
+              if (dateValidation.check()) void editing.save(shiftId);
+            }}
+          />
+        ) : null}
         <CollapsibleSection
           title="شناسه و تماس"
           icon="call-outline"
@@ -319,7 +348,9 @@ function PatientFormEditor({
         </CollapsibleSection>
 
         <Button
-          label={editing.completedId ? 'بازکردن پرونده' : isEdit ? 'ذخیره تغییرات' : 'ثبت بیمار'}
+          label={
+            editing.completedId ? 'بازکردن پرونده' : isEdit ? 'ذخیره تغییرات' : shiftId ? 'فقط ثبت پرونده' : 'ثبت بیمار'
+          }
           icon="checkmark"
           onPress={() => {
             if (dateValidation.check()) void editing.save();
