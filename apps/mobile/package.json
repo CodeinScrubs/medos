@@ -62,7 +62,7 @@
     "jest-expo": "~57.0.6",
     "prettier": "^3.10.3",
     "sql.js": "^1.17.0",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "vazirmatn": "^33.0.3"
   },
   "scripts": {
