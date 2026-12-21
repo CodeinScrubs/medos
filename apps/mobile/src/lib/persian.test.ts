@@ -136,7 +136,7 @@ describe('phone numbers', () => {
   });
 
   it('formats a mobile number for display', () => {
-    expect(formatPhone('+989120000001')).toBe('۰۹۱۲ ۰۰۰ ۰۰۰۱');
+    expect(formatPhone('+989120000001')).toBe('\u20660912 000 0001\u2069');
   });
 
   it('treats nothing as nothing', () => {

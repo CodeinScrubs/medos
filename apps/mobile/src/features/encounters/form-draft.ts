@@ -151,7 +151,10 @@ export function initialEncounterDocument(
     service: row?.service ?? '',
     attendingId: row?.attendingId ?? null,
     chiefComplaint: row?.chiefComplaint ?? '',
-    date: rawDate(row?.admittedAt != null ? new Date(row.admittedAt) : now, now),
+    date:
+      row && row.admittedAt == null
+        ? { dateText: '', clockText: '', customOpen: true }
+        : rawDate(row?.admittedAt != null ? new Date(row.admittedAt) : now, now),
     hourKnown: row?.admittedAtHasTime ?? true,
   };
   return { version: 1, mode, basis: base, initial, fields: { ...initial, date: { ...initial.date } } };
@@ -165,6 +168,16 @@ export function decodeEncounterForm(body: string): EncounterFormDocument {
 }
 export function encodeEncounterForm(document: EncounterFormDocument): string {
   return JSON.stringify(decodeEncounterForm(JSON.stringify(document)));
+}
+// Editing only a bed or ward must not invent a date for a previously undated admission.
+export function retainsUnknownAdmission(doc: EncounterFormDocument) {
+  return (
+    doc.mode === 'edit' &&
+    doc.basis.target?.admittedAt === null &&
+    !doc.fields.date.dateText.trim() &&
+    !doc.fields.date.clockText.trim() &&
+    !doc.fields.hourKnown
+  );
 }
 /** Raw input, including incomplete text, is the authority at publication. */
 export function encounterFormDate(document: EncounterFormDocument, now: Date): Date {

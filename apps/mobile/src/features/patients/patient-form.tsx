@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { CollapsibleSection } from '@/components/collapsible-section';
 import { useDatasetIntent } from '@/components/dataset-intent';
@@ -10,7 +10,7 @@ import { useDateValidation } from '@/components/use-date-validation';
 import { useNow } from '@/components/use-now';
 import type { Patient } from '@/db/schema';
 import { useLive } from '@/db/use-live';
-import { CHOOSABLE_STATUSES, isChoosableStatus } from '@/features/encounters/status';
+import { CHOOSABLE_STATUSES } from '@/features/encounters/status';
 import { assertDatasetWrite } from '@/lib/dataset-write';
 import { formatJalali, parseJalaliInput, toIsoDate } from '@/lib/jalali';
 import { isValidNationalId, toLatinDigits } from '@/lib/persian';
@@ -27,11 +27,13 @@ export function PatientForm({
   readNotice,
   generation: expectedGeneration,
   shiftId,
+  shiftWard,
 }: {
   patient?: Patient;
   readNotice?: ReactNode;
   generation?: number;
   shiftId?: string;
+  shiftWard?: string;
 }) {
   const { generation, stale } = useDatasetIntent(expectedGeneration);
   const { data, error, retry } = useLive(patientFormDraftQuery(patient?.id ?? null), [patient?.id]);
@@ -39,7 +41,10 @@ export function PatientForm({
   let decodeError: Error | undefined;
   if (!stale && !seed && data) {
     try {
-      setSeed({ value: patientFormSeed(patient, data[0] ?? null), generation: 0 });
+      setSeed({
+        value: patientFormSeed(patient, data[0] ?? null, shiftId ? (shiftWard ?? '') : shiftWard),
+        generation: 0,
+      });
     } catch (e) {
       decodeError = e instanceof Error ? e : new Error('پیش‌نویس قابل خواندن نیست.');
     }
@@ -94,6 +99,8 @@ function PatientFormEditor({
   onReset: (seed: PatientFormSeed) => void;
 }) {
   const { spacing } = useTheme();
+  const family = useRef<TextInput>(null);
+  const age = useRef<TextInput>(null);
   const isEdit = Boolean(seed.patient);
   const editing = usePatientFormDraft(seed, onReset, generation);
   const { form, set, errors, busy: saving } = editing;
@@ -116,6 +123,8 @@ function PatientFormEditor({
             <Input
               editable={!saving && !editing.completedId}
               label="نام"
+              onSubmitEditing={() => family.current?.focus()}
+              submitBehavior="submit"
               required
               value={form.firstName}
               onChangeText={(v) => set('firstName', v)}
@@ -128,6 +137,9 @@ function PatientFormEditor({
             <Input
               editable={!saving && !editing.completedId}
               label="نام خانوادگی"
+              ref={family}
+              onSubmitEditing={() => age.current?.focus()}
+              submitBehavior="submit"
               required
               value={form.lastName}
               onChangeText={(v) => set('lastName', v)}
@@ -159,13 +171,13 @@ function PatientFormEditor({
               onRawTextChange={(text) => set('birthDateText', text)}
               editable={!saving && !editing.completedId}
               onChange={() => {}}
-              hint="اگر نمی‌دانید، فقط سن را بنویسید"
             />
           </View>
           <View style={{ flex: 1 }}>
             <Input
               editable={!saving && !editing.completedId}
               label="سن"
+              ref={age}
               value={form.ageYears}
               onChangeText={(v) => set('ageYears', v)}
               error={errors.ageYears}
@@ -176,65 +188,102 @@ function PatientFormEditor({
           </View>
         </Row>
 
-        {form.ageYears.trim() || form.ageUnit !== 'year' ? (
-          <Segmented
-            disabled={saving || !!editing.completedId}
-            label={form.ageRecordedOn ? `سن تقریبی در ${formatJalali(form.ageRecordedOn)}` : 'واحد سن تقریبی'}
-            value={form.ageUnit}
-            options={(Object.keys(AGE_UNITS) as (keyof typeof AGE_UNITS)[]).map((value) => ({
-              value,
-              label: AGE_UNITS[value],
-            }))}
-            onChange={(unit) => set('ageUnit', unit)}
-          />
-        ) : null}
-
-        {/*
-          "بستری" is not here on purpose: being on a ward is what an open
-          admission means, and this form cannot open one. Choosing it here used
-          to put a patient on the admitted list with no ward, no bed, no
-          admission time and no kardex behind them.
-        */}
         <Segmented
           disabled={saving || !!editing.completedId}
-          label="وضعیت"
-          value={isChoosableStatus(form.status) ? form.status : 'outpatient'}
-          onChange={(v) => set('status', v)}
-          options={CHOOSABLE_STATUSES.slice(0, 3).map((s) => ({
-            value: s,
-            label: PATIENT_STATUS[s].label,
+          label={form.ageRecordedOn ? `سن تقریبی در ${formatJalali(form.ageRecordedOn)}` : 'واحد سن تقریبی'}
+          value={form.ageUnit}
+          options={(Object.keys(AGE_UNITS) as (keyof typeof AGE_UNITS)[]).map((value) => ({
+            value,
+            label: AGE_UNITS[value],
           }))}
+          onChange={(unit) => set('ageUnit', unit)}
         />
-        {form.status === 'admitted' ? (
-          <Text variant="tiny" color="textFaint">
-            این بیمار بستری است؛ وضعیتش از پرونده‌ی بستری می‌آید و اینجا عوض نمی‌شود.
-          </Text>
-        ) : (
-          <Text variant="tiny" color="textFaint">
-            برای بستری کردن، از «ثبت بستری / ویزیت» در صفحه‌ی بیمار استفاده کنید.
-          </Text>
-        )}
 
+        {isEdit && form.status === 'admitted' ? (
+          <Text variant="caption">بستری · ویرایش از بخش بستری پرونده</Text>
+        ) : (
+          <Segmented
+            disabled={saving || !!editing.completedId}
+            label="وضعیت"
+            value={form.status}
+            onChange={(v) => set('status', v)}
+            options={(isEdit ? CHOOSABLE_STATUSES : (['admitted', 'outpatient', 'followup'] as const)).map((s) => ({
+              value: s,
+              label: PATIENT_STATUS[s].label,
+            }))}
+          />
+        )}
+        {!isEdit && form.status === 'admitted' ? (
+          <>
+            <Row gap="sm">
+              <Input
+                containerStyle={{ flex: 2 }}
+                label="بخش"
+                value={form.intakeWard}
+                onChangeText={(v) => set('intakeWard', v)}
+                editable={!saving && !editing.completedId}
+              />
+              <Input
+                containerStyle={{ flex: 1 }}
+                label="تخت"
+                value={form.intakeBed}
+                onChangeText={(v) => set('intakeBed', v)}
+                ltr
+                numericFold
+                editable={!saving && !editing.completedId}
+              />
+            </Row>
+            <Row gap="sm" align="flex-start">
+              <Input
+                containerStyle={{ flex: 2 }}
+                label="تاریخ بستری"
+                placeholder="اختیاری · شمسی"
+                value={form.intakeDate}
+                onChangeText={(v) => set('intakeDate', v)}
+                error={errors.intakeDate}
+                keyboardType="numbers-and-punctuation"
+                numericFold
+                editable={!saving && !editing.completedId}
+              />
+              <Input
+                containerStyle={{ flex: 1 }}
+                label="ساعت"
+                placeholder="--:--"
+                value={form.intakeClock}
+                onChangeText={(v) => set('intakeClock', v)}
+                error={errors.intakeClock}
+                numericFold
+                keyboardType="numbers-and-punctuation"
+                editable={!saving && !editing.completedId}
+              />
+            </Row>
+          </>
+        ) : null}
         <Input
           editable={!saving && !editing.completedId}
           label="خلاصه‌ی یک‌خطی"
           value={form.summary}
           onChangeText={(v) => set('summary', v)}
-          placeholder="مثلاً: آقای ۶۲ ساله، DM، با درد شکم"
-          hint="این خط در لیست بیماران دیده می‌شود و کمک می‌کند سریع یادتان بیاید"
+          placeholder="شکایت اصلی یا نکتهٔ مهم"
         />
 
-        {shiftId && !isEdit && !editing.completedId ? (
-          <Button
-            label="ثبت و افزودن به شیفت"
-            icon="person-add-outline"
-            full
-            loading={saving}
-            onPress={() => {
-              if (dateValidation.check()) void editing.save(shiftId);
-            }}
-          />
-        ) : null}
+        <Button
+          label={
+            editing.completedId
+              ? 'بازکردن پرونده'
+              : isEdit
+                ? 'ذخیره تغییرات'
+                : shiftId
+                  ? 'ثبت و افزودن به شیفت'
+                  : 'ثبت بیمار'
+          }
+          icon={shiftId && !editing.completedId ? 'person-add-outline' : 'checkmark'}
+          onPress={() => {
+            if (dateValidation.check()) void editing.save(editing.completedId ? undefined : shiftId);
+          }}
+          loading={saving}
+          full
+        />
         <CollapsibleSection
           title="شناسه و تماس"
           icon="call-outline"
@@ -347,18 +396,18 @@ function PatientFormEditor({
           />
         </CollapsibleSection>
 
-        <Button
-          label={
-            editing.completedId ? 'بازکردن پرونده' : isEdit ? 'ذخیره تغییرات' : shiftId ? 'فقط ثبت پرونده' : 'ثبت بیمار'
-          }
-          icon="checkmark"
-          onPress={() => {
-            if (dateValidation.check()) void editing.save();
-          }}
-          loading={saving}
-          full
-          style={{ marginTop: spacing.sm }}
-        />
+        {shiftId && !editing.completedId ? (
+          <Button
+            label="فقط ثبت پرونده"
+            variant="ghost"
+            onPress={() => {
+              if (dateValidation.check()) void editing.save();
+            }}
+            loading={saving}
+            full
+            style={{ marginTop: spacing.sm }}
+          />
+        ) : null}
         <Button label="بستن" variant="ghost" onPress={editing.close} disabled={saving} full haptic={false} />
         {editing.hasDraft && !editing.completedId ? (
           <Button

@@ -1,5 +1,36 @@
 # Handoff log
 
+## 2026-12-21 — Bedside intake, patient pad and consult follow-through (0.11.77, code 93)
+
+**Agent:** GPT-6 via Codex
+
+- Active shift intake defaults to inpatient and suggests its ward. Only explicit
+  publication creates the chart, episode and shift membership atomically. A blank
+  admission date stays unknown. Infant age units are visible before typing.
+  Keep Latin phone groups isolated in RTL. Backup controls stay under More.
+- Migration 0035 adds a scratch flag and a nullable doctor on request drafts.
+  The patient pad uses the existing inbox, compares the captured basis and files
+  once as a note. Voice uses the same patient recorder and recovery path. Edit
+  captions in Media. Audio samples are unchanged.
+- Edit consults through workspace drafts. Specialty filters preserve repeat
+  questions. Editing is separate from requesting or answering. Directory
+  portraits are doctor attachments. Android picks one number at a time.
+- The local Expo module also streams file checksums and requests target-size
+  decoding for large photos on Android 9+. Keep the journal, the original
+  retention policy and the portable path. Changing gallery visibility alone
+  does not reclaim recovery bytes. Crop clamps the drag and shows the result.
+- Focused tests passed after updating the navigation and modal stand-ins and
+  asserting empty counts without empty cards. Covered competing pads, restored
+  doctor selection, same-specialty edits, an unknown admission, oversized image
+  input and a failed file check. Regeneration found no migration drift.
+- Built and verified signed arm64 and isolated x86_64 APKs. Identical JS digests,
+  expected ABI and debug flags, no READ_CONTACTS. See the 0.11.77 PR for the
+  final full gate and emulator evidence. No physical phone was visible during
+  this build. Validate the keyboard, picker, camera legibility, interrupted
+  audio and storage pressure on the actual device. No claim of real shift safety.
+
+---
+
 ## 2026-12-21 — Exercise the shipped decoder in Jest
 
 **Agent:** GPT-6 via Codex

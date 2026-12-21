@@ -87,8 +87,21 @@ export async function createConsult(input: ConsultInput): Promise<string> {
   return db.transaction((tx) => createConsultInTransaction(tx, input));
 }
 
+export function requireConsultDoctor(tx: DbTransaction, id: string | null | undefined) {
+  if (
+    id != null &&
+    !tx
+      .select({ id: doctors.id })
+      .from(doctors)
+      .where(and(eq(doctors.id, id), isNull(doctors.deletedAt)))
+      .get()
+  )
+    throw new Error('پزشک انتخاب‌شده در دسترس نیست.');
+}
+
 /** Also used when publishing a persisted request draft, in the same transaction. */
 export function createConsultInTransaction(tx: DbTransaction, input: ConsultInput): string {
+  requireConsultDoctor(tx, input.doctorId);
   if (!input.reason.trim()) throw new Error('A consult needs a question');
   if (
     !tx
@@ -161,7 +174,7 @@ export async function markConsultRequested(id: string, requestedAt: Date = new D
   });
 }
 
-function consultForWrite(tx: DbTransaction, id: string): Consultation {
+export function consultForWrite(tx: DbTransaction, id: string): Consultation {
   const current = tx
     .select()
     .from(consultations)

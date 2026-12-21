@@ -136,6 +136,7 @@ jest.mock('./patients/patient-card', () => ({ PatientCard: 'PatientCard' }));
 jest.mock('./followups/follow-up-card', () => ({ FollowUpCard: 'FollowUpCard' }));
 jest.mock('./tasks/quick-add', () => ({ QuickAddTask: 'QuickAddTask' }));
 jest.mock('./tasks/task-row', () => ({ TaskRow: 'TaskRow' }));
+jest.mock('./capture/patient-pad', () => ({ PatientPad: 'PatientPad' }));
 jest.mock('./consults/request-editor', () => ({ ConsultRequestEditor: 'ConsultRequestEditor' }));
 
 let tree: ReactTestRenderer;
@@ -215,7 +216,9 @@ describe('patient overview read recovery', () => {
       const { query, title, empty, element } = sources()[index]!;
       const screen = await element();
       await render(screen);
-      expect(text()).toContain(empty);
+      expect(header(title).props.count).toBe(0);
+      if (title === 'تشخیص‌ها') expect(text()).toContain(empty);
+      else expect(text()).not.toContain(empty);
       fail(query);
       await refresh(screen);
       expect(text()).not.toContain(empty);
@@ -226,7 +229,8 @@ describe('patient overview read recovery', () => {
       await act(async () => notice.props.onRetry());
       await refresh(screen);
       expect(header(title).props.count).toBe(0);
-      expect(text()).toContain(empty);
+      if (title === 'تشخیص‌ها') expect(text()).toContain(empty);
+      else expect(text()).not.toContain(empty);
     },
   );
 

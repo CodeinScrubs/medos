@@ -148,6 +148,34 @@ describe('durable raw patient forms', () => {
       encounter: null,
     });
   });
+  it('records only an explicitly selected admission and preserves the actual intake details', async () => {
+    const shift = await startShift();
+    const document = fresh();
+    Object.assign(document.fields, {
+      firstName: 'Test',
+      lastName: 'Admission',
+      status: 'admitted',
+      intakeWard: 'North',
+      intakeBed: '02',
+      intakeDate: '۱۴۰۵/۰۷/۰۱',
+      intakeClock: '۰۸:۱۲',
+    });
+    const id = newId();
+    await savePatientFormDraft(id, null, document, 0);
+    const patientId = await commitPatientFormDraft(id, null, 1, now, undefined, shift);
+    const [row] = await activeShiftWorkspaceQuery();
+    expect(row?.patient).toMatchObject({ id: patientId, status: 'admitted' });
+    expect(row?.encounter).toMatchObject({ ward: 'North', bed: '02', kind: 'admission', admittedAtHasTime: true });
+    expect(row?.member?.encounterId).toBe(row?.encounter?.id);
+    expect(row?.encounter?.admittedAt?.getHours()).toBe(8);
+    expect(row?.encounter?.admittedAt?.getMinutes()).toBe(12);
+  });
+  it('does not guess a day for an hour-only admission or silently accept a partial date', () => {
+    const f = { ...fresh().fields, status: 'admitted' as const, intakeClock: '08:15' };
+    expect(patientFormErrors(f, now).intakeDate).toBeTruthy();
+    expect(patientFormErrors({ ...f, intakeDate: '1405/07/' }, now).intakeDate).toBeTruthy();
+    expect(patientFormErrors({ ...f, intakeDate: '1405/07/01', intakeClock: '25:00' }, now).intakeClock).toBeTruthy();
+  });
   it('does not mix age measurements when a second editor changes units', async () => {
     const { patientId, document } = await edit();
     document.fields.ageYears = '3';

@@ -9,15 +9,16 @@ import { ErrorNotice } from '@/components/error-notice';
 import { alertError } from '@/components/feedback';
 import { PickerModal } from '@/components/picker-modal';
 import { Avatar, Badge, Card, Column, EmptyState, Fab, IconButton, Row, Text } from '@/components/ui';
-import type { Doctor, Specialty } from '@/db/schema';
+import type { Attachment, Doctor, Specialty } from '@/db/schema';
 import { useLive } from '@/db/use-live';
+import { ImageThumbnail } from '@/features/attachments/image-thumbnail';
 import { toPersianDigits } from '@/lib/persian';
 import { MIN_TOUCH, useTheme } from '@/theme';
 
 import { callNumber } from './actions';
 import { RELATIONSHIP_LABELS, RELATIONSHIP_ORDER } from './labels';
 import { doctorDisplayName, latestRating, ratingAverage } from './logic';
-import { doctorsQuery, setDoctorStarred, specialtiesQuery } from './queries';
+import { doctorPortraitsQuery, doctorsQuery, setDoctorStarred, specialtiesQuery } from './queries';
 import { allDoctorRatingsQuery } from './ratings-queries';
 
 type RelationshipFilter = 'all' | 'starred' | Doctor['relationship'];
@@ -50,6 +51,12 @@ export function DoctorsScreen() {
   );
   const { data: ratings } = useLive(allDoctorRatingsQuery());
 
+  const photos = useLive(doctorPortraitsQuery());
+  const portraits = useMemo(() => {
+    const latest = new Map<string, Attachment>();
+    for (const photo of photos.data ?? []) if (!latest.has(photo.entityId)) latest.set(photo.entityId, photo);
+    return latest;
+  }, [photos.data]);
   const doctors = data ?? [];
   const specialtyName = useMemo(
     () => specialties?.find((s) => s.id === specialtyId)?.nameFa ?? null,
@@ -189,7 +196,9 @@ export function DoctorsScreen() {
           <FlashList
             data={doctors}
             keyExtractor={(d) => d.id}
-            renderItem={({ item }) => <DoctorCard doctor={item} average={averages.get(item.id) ?? null} />}
+            renderItem={({ item }) => (
+              <DoctorCard photo={portraits.get(item.id)} doctor={item} average={averages.get(item.id) ?? null} />
+            )}
             contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.huge * 2 }}
             keyboardDismissMode="on-drag"
           />
@@ -214,7 +223,7 @@ export function DoctorsScreen() {
   );
 }
 
-function DoctorCard({ doctor, average }: { doctor: Doctor; average: number | null }) {
+function DoctorCard({ doctor, average, photo }: { photo?: Attachment; doctor: Doctor; average: number | null }) {
   const router = useRouter();
   const { colors, spacing } = useTheme();
   const specialty = doctor.specialtyText;
@@ -226,7 +235,11 @@ function DoctorCard({ doctor, average }: { doctor: Doctor; average: number | nul
     >
       <Card>
         <Row gap="sm">
-          <Avatar first={doctor.firstName} last={doctor.lastName} />
+          {photo ? (
+            <ImageThumbnail attachment={photo} width={42} height={42} radius={21} />
+          ) : (
+            <Avatar first={doctor.firstName} last={doctor.lastName} />
+          )}
           <Column gap="xxs" style={styles.flex}>
             <Row gap="xs">
               <Text variant="bodyStrong" numberOfLines={1} style={styles.flex}>

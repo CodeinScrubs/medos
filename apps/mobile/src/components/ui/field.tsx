@@ -79,16 +79,33 @@ export type InputProps = Omit<TextInputProps, 'style'> & {
    */
   numericFold?: boolean;
   multiline?: boolean;
+  compactMultiline?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
 };
 
 export const Input = forwardRef<TextInput, InputProps>(function Input(
-  { label, hint, error, required, icon, ltr, numericFold, multiline, containerStyle, onChangeText, ...rest },
+  {
+    label,
+    hint,
+    error,
+    required,
+    icon,
+    ltr,
+    numericFold,
+    multiline,
+    compactMultiline,
+    containerStyle,
+    onChangeText,
+    ...rest
+  },
   ref,
 ) {
   const { colors, radii, spacing, typography } = useTheme();
   const [focused, setFocused] = useState(false);
 
+  const numberInput = ['phone-pad', 'decimal-pad', 'number-pad', 'numeric', 'numbers-and-punctuation'].includes(
+    rest.keyboardType ?? '',
+  );
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.border;
 
   return (
@@ -103,7 +120,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           borderColor,
           paddingHorizontal: spacing.md,
           paddingVertical: multiline ? spacing.md : 0,
-          minHeight: multiline ? 108 : MIN_TOUCH,
+          minHeight: multiline ? (compactMultiline ? 64 : 108) : MIN_TOUCH,
         }}
       >
         {icon && (
@@ -133,8 +150,9 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             typography.body,
             styles.input,
             { color: colors.text },
-            ltr && { writingDirection: 'ltr', textAlign: 'left' },
-            multiline && { textAlignVertical: 'top', minHeight: 84 },
+            (ltr || numericFold || numberInput) && { direction: 'ltr', writingDirection: 'ltr', textAlign: 'left' },
+            multiline && { textAlignVertical: 'top', minHeight: compactMultiline ? 40 : 84 },
+            multiline && compactMultiline && { maxHeight: 180 },
           ]}
         />
       </Row>

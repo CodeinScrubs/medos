@@ -231,14 +231,16 @@ export function viewportToSource(
   zoom = 1,
   tx = 0,
   ty = 0,
+  clampForCrop = false,
 ): ImagePoint | null {
   const size = imageDisplaySize(doc);
   const fit = containedImageRect(viewport.width, viewport.height, size.width, size.height);
   const x = (p.x - viewport.width / 2 - tx) / zoom + viewport.width / 2;
   const y = (p.y - viewport.height / 2 - ty) / zoom + viewport.height / 2;
-  if (x < fit.x || y < fit.y || x > fit.x + fit.width || y > fit.y + fit.height) return null;
+  if (!clampForCrop && (x < fit.x || y < fit.y || x > fit.x + fit.width || y > fit.y + fit.height)) return null;
+  const fraction = (value: number) => Math.max(0, Math.min(1, value));
   return displayToSource(
-    { x: ((x - fit.x) / fit.width) * size.width, y: ((y - fit.y) / fit.height) * size.height },
+    { x: fraction((x - fit.x) / fit.width) * size.width, y: fraction((y - fit.y) / fit.height) * size.height },
     doc,
   );
 }

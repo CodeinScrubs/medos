@@ -22,6 +22,7 @@ import {
 import { fileJobsActive, FileWorkBusyError, reserveFileMaintenance } from '@/lib/file-work';
 import { newId, stamps } from '@/lib/ids';
 import { parsePhotoImportBody } from '@/lib/photo-import';
+import * as mediaBridge from '@/platform/native-media';
 import { useTestDatabase } from '@/test/db-client';
 import { photoFiles, photoNative, resetPhotoFiles } from '@/test/mocks/photo-files';
 import { createTestDatabase, type TestDatabase } from '@/test/sqljs';
@@ -310,4 +311,48 @@ describe('durable whole photo batch', () => {
     expect(photoFiles).toEqual(before);
     expect(inspectMediaInventory().unreferencedCount).toBe(6);
   });
+});
+
+it('generates each thumbnail from its verified working JPEG, without decoding the camera file again', async () => {
+  const seen: string[] = [];
+  photoNative.beforeRender = (uri) => {
+    seen.push(uri);
+  };
+  await persist(true);
+  expect(seen).toHaveLength(4);
+  expect(seen.map((x) => x.includes('-full-'))).toEqual([false, true, false, true]);
+  expect(seen[1]).toContain(body().assets[0]!.full.path!);
+  expect(seen[3]).toContain(body().assets[1]!.full.path!);
+});
+
+it('uses the bounded native decode for a large sheet and verifies the working file before its thumbnail', async () => {
+  const render = jest.fn(async () => ({ uri: 'file:///cache/working.jpg', width: 2400, height: 1800 }));
+  photoFiles.set('file:///cache/working.jpg', new Uint8Array([9, 8, 7]));
+  const spy = jest.spyOn(mediaBridge, 'nativeMedia').mockReturnValue({ fingerprint: async () => null, resize: render });
+  try {
+    const source = { ...assets()[0]!, width: 4032, height: 3024 };
+    await persistPhotoImport([source], { ...target(), kind: 'lab_sheet' }, true, now, datasetGeneration(), true);
+    expect(render).toHaveBeenCalledWith(expect.stringContaining('-source-'), 2400, 85);
+    const row = t.db.select().from(attachments).get()!;
+    expect(row).toMatchObject({ width: 2400, height: 1800, sizeBytes: 3, kind: 'lab_sheet' });
+    expect(row.originalPath).not.toBe(row.relativePath);
+  } finally {
+    spy.mockRestore();
+  }
+});
+it('refuses an inconsistent native fingerprint and leaves the batch recoverable', async () => {
+  const spy = jest
+    .spyOn(mediaBridge, 'nativeMedia')
+    .mockReturnValue({
+      fingerprint: async () => ({ checksum: 'a'.repeat(64), sizeBytes: 4 }),
+      resize: async () => null,
+    });
+  try {
+    await expect(persist(true)).rejects.toThrow();
+    expect(job().state).toBe('copying');
+    expect(t.db.select().from(labPanels).all()).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await resume()).toHaveLength(2);
 });

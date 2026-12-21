@@ -12,6 +12,7 @@ import { Autosave, type AutosaveState } from '@/lib/autosave';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { newId } from '@/lib/ids';
 
+import { ConsultDoctorField } from './consult-doctor-field';
 import {
   commitRequestDraft,
   RequestDraftConflict,
@@ -42,7 +43,7 @@ function DraftGate({ patientId, open, onDone }: { patientId: string; open: boole
   const [seed, setSeed] = useState<{ draft: ConsultRequestDraft | null; generation: number } | null>(null);
   if (!seed && data) setSeed({ draft: data[0] ?? null, generation: 0 });
   if (seed) {
-    const waiting = Boolean(seed.draft && (seed.draft.specialty || seed.draft.reason));
+    const waiting = Boolean(seed.draft && (seed.draft.specialty || seed.draft.reason || seed.draft.doctorId));
     if (!open && !waiting) return <ErrorNotice error={error} what="پیش‌نویس کانسالت" />;
     return (
       <>
@@ -84,6 +85,7 @@ export function RequestDraftEditor({
   const [fields, setFields] = useState<RequestDraftFields>({
     specialty: initial?.specialty ?? '',
     reason: initial?.reason ?? '',
+    doctorId: initial?.doctorId ?? null,
   });
   const latest = useRef(fields);
   const acting = useRef(false);
@@ -176,6 +178,7 @@ export function RequestDraftEditor({
             />
           </View>
         </Row>
+        <ConsultDoctorField id={fields.doctorId ?? null} disabled={busy} change={(doctorId) => update({ doctorId })} />
         <Button label="ثبت کانسالت" icon="add" variant="secondary" loading={busy} onPress={() => void perform(add)} />
         {state.status === 'pending' || state.status === 'writing' ? (
           <Text variant="tiny" color="textMuted">

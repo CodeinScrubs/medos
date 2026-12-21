@@ -164,7 +164,11 @@ function ImageEditor({
             color={color}
             thick={thick}
             disabled={canvasDisabled}
-            onChange={edit.drawImage}
+            onChange={(next, begin) => {
+              const applied = edit.drawImage(next, begin);
+              if (applied && tool === 'crop') setTool('view');
+              return applied;
+            }}
             onText={edit.text}
             onLoad={() => setLoaded(true)}
             onActivity={edit.setDrawing}
@@ -248,12 +252,13 @@ function ImageEditor({
                 variant="ghost"
                 size="sm"
                 disabled={disabled}
-                onPress={() =>
+                onPress={() => {
                   edit.changeImage({
                     ...edit.latest.current.image,
                     crop: { x: 0, y: 0, width: seed.basis.width, height: seed.basis.height },
-                  })
-                }
+                  });
+                  setTool('view');
+                }}
               />
             </Row>
           ) : null}

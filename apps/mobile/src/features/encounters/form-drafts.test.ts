@@ -604,3 +604,16 @@ describe('unpublished episode input on migrated SQLite', () => {
     },
   );
 });
+
+it('edits a ward on an undated intake without fabricating an admission date', async () => {
+  const target = await openEncounter({ patientId, kind: 'admission', admittedAt: null, admittedAtHasTime: false });
+  const doc = await document('edit', target);
+  setText(doc, 'New Ward');
+  await save(doc, 0, target);
+  await commit(doc, 1, target);
+  expect(episodes()[0]).toMatchObject({ ward: 'New Ward', admittedAt: null, admittedAtHasTime: false });
+  const partial = await document('edit', target);
+  id = newId();
+  partial.fields.date.dateText = '14/';
+  await expect(commit(partial, 0, target)).rejects.toThrow();
+});

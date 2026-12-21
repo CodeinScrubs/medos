@@ -26,7 +26,7 @@ import {
 } from './caption-queries';
 
 /** The existing viewer dialog is the recovery path; no new screen/navigation. */
-export function CaptionEditor({ attachmentId }: { attachmentId: string }) {
+export function CaptionEditor({ attachmentId, inline = false }: { attachmentId: string; inline?: boolean }) {
   const { stale } = useDatasetIntent();
   const query = useLive(captionFormQuery(attachmentId), [attachmentId]);
   const [seed, setSeed] = useState<CaptionFormRow>();
@@ -37,6 +37,8 @@ export function CaptionEditor({ attachmentId }: { attachmentId: string }) {
   return (
     <CaptionForm
       key={reset}
+      inline={inline}
+      initiallyVisible={inline && reset === 0}
       seed={row}
       readError={query.error}
       retry={query.retry}
@@ -48,11 +50,15 @@ export function CaptionEditor({ attachmentId }: { attachmentId: string }) {
   );
 }
 function CaptionForm({
+  initiallyVisible,
+  inline,
   seed,
   readError,
   retry,
   onReset,
 }: {
+  initiallyVisible: boolean;
+  inline: boolean;
   seed: CaptionFormRow;
   readError?: Error;
   retry?: () => void;
@@ -68,7 +74,7 @@ function CaptionForm({
   } catch (error) {
     decodeError = error as Error;
   }
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(initiallyVisible);
   const [document, setDocument] = useState<CaptionDocument>(
     () =>
       recovered ?? {
@@ -193,7 +199,7 @@ function CaptionForm({
       <IconButton
         icon="create-outline"
         label="ویرایش توضیح"
-        color={mediaViewerColors.text}
+        color={inline ? undefined : mediaViewerColors.text}
         onPress={() => {
           if (completed.current) void perform(refresh);
           else setVisible(true);
@@ -201,14 +207,14 @@ function CaptionForm({
       />
       <PromptModal
         visible={visible}
-        title="توضیح عکس"
+        title={inline ? 'عنوان و توضیح وویس' : 'توضیح عکس'}
         initialValue={seed.attachment.caption ?? ''}
         value={document.text}
         onChangeText={change}
         multiline
         retainOnClose
         busy={busy}
-        placeholder="مثلاً ضایعه‌ی ساق پای چپ، روز سوم درمان"
+        placeholder={inline ? 'عنوان یا نکتهٔ مهم این وویس' : 'مثلاً ضایعه‌ی ساق پای چپ، روز سوم درمان'}
         onSubmit={() =>
           void perform(async () => {
             if (completed.current) {
@@ -237,7 +243,7 @@ function CaptionForm({
         }}
         footer={
           <Column gap="xs">
-            <ErrorNotice error={readError ?? decodeError} what="توضیح عکس" onRetry={retry} />
+            <ErrorNotice error={readError ?? decodeError} what={inline ? 'توضیح وویس' : 'توضیح عکس'} onRetry={retry} />
             {decodeError ? <Text selectable>{seed.draft?.body}</Text> : null}
             <Text variant="tiny" color={state.status === 'failed' || stale ? 'danger' : 'textMuted'}>
               {stale

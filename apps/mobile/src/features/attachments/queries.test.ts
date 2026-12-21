@@ -19,6 +19,7 @@ import {
   topics,
   type AttachmentEntity,
 } from '@/db/schema';
+import { doctorPortraitsQuery } from '@/features/doctors/queries';
 import { createPatient, deletePatient } from '@/features/patients/queries';
 import { newId, softDelete, stamps } from '@/lib/ids';
 import { useTestDatabase } from '@/test/db-client';
@@ -185,4 +186,18 @@ describe('attachment ownership at publication', () => {
     await expect(updateAttachment(id, { caption: 'New caption' })).rejects.toThrow();
     expect(t.db.select().from(attachments).get()?.caption).toBeNull();
   });
+});
+
+it('never shows patient images or unrelated uploads as physician portraits', async () => {
+  const target = { entityType: 'doctor' as const, entityId: ids.doctor, kind: 'photo' as const };
+  const id = await addAttachment({ ...target, relativePath: 'media/portrait.jpg' });
+  await addAttachment({ ...target, kind: 'voice', relativePath: 'media/voice.m4a' });
+  await addAttachment({ entityType: 'patient', entityId: patientId, kind: 'photo', relativePath: 'media/chart.jpg' });
+  expect((await doctorPortraitsQuery()).map((row) => row.id)).toEqual([id]);
+  expect(await doctorPortraitsQuery(ids.patient)).toEqual([]);
+  t.db.update(attachments).set({ patientId }).where(eq(attachments.id, id)).run();
+  expect(await doctorPortraitsQuery()).toEqual([]);
+  t.db.update(attachments).set({ patientId: null }).where(eq(attachments.id, id)).run();
+  await deleteAttachment(id);
+  expect(await doctorPortraitsQuery(ids.doctor)).toEqual([]);
 });

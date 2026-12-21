@@ -282,6 +282,13 @@ export function formatAge(birthDate: DateInput, fallbackYears?: number | null, n
 
   if (years >= 2) return `${toPersianDigits(years)} ساله`;
   const totalMonths = years * 12 + months;
+  if (totalMonths >= 2 && totalMonths < 12) {
+    const anchor = new Date(date.getFullYear(), date.getMonth() + totalMonths, 1);
+    const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
+    anchor.setDate(Math.min(date.getDate(), last));
+    const extra = daysBetween(now, anchor);
+    if (extra && extra > 0) return `${toPersianDigits(totalMonths)} ماه و ${toPersianDigits(extra)} روز`;
+  }
   if (totalMonths >= 2) return `${toPersianDigits(totalMonths)} ماهه`;
   return `${toPersianDigits(totalDays)} روزه`;
 }

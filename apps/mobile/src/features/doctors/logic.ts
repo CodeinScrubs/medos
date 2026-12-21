@@ -218,3 +218,19 @@ export function greetingText(template: string, vars: { name: string; occasion?: 
     .replace(/\{نام\}|\{مناسبت\}/g, (token) => (token === GREETING_TOKENS.name ? vars.name : (vars.occasion ?? '')))
     .trim();
 }
+
+/** Fill only the chosen free slot. Never merge contacts by similar names. */
+export function contactPatch(
+  fields: { firstName: string; lastName: string; phone: string; phoneAlt: string; officePhone: string },
+  contact: { name: string; phone: string },
+  slot: 'phone' | 'phoneAlt' | 'officePhone',
+) {
+  const phone = normalizePhone(contact.phone);
+  if (fields[slot].trim() || !/^\+?\d+$/.test(phone) || /[;,a-zA-Z#*]/.test(contact.phone)) return null;
+  if ([fields.phone, fields.phoneAlt, fields.officePhone].some((value) => normalizePhone(value) === phone)) return null;
+  const { firstName, lastName } = parseDoctorName(contact.name);
+  return {
+    ...(!fields.firstName.trim() && !fields.lastName.trim() && lastName ? { firstName, lastName } : {}),
+    [slot]: phone,
+  };
+}

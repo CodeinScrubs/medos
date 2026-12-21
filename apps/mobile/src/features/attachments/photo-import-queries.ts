@@ -307,13 +307,15 @@ async function ensureDerivative(
     db.transaction((tx) => current(tx, row));
     return row;
   }
-  if (!(await matchesStored(item.source.path, item.source.fingerprint)))
+  // Decode the camera original once. A retry still verifies the exact input
+  // for each step and verifyBatch checks all three files before publication.
+  const input = role === 'thumb' ? item.full : item.source;
+  const width = role === 'thumb' ? item.width : item.sourceWidth;
+  const height = role === 'thumb' ? item.height : item.sourceHeight;
+  if (!width || !height || !(await matchesStored(input.path, input.fingerprint)))
     throw new Error('کپی اولیهٔ عکس کامل نیست یا تغییر کرده است؛ ثبت نشد.');
   db.transaction((tx) => current(tx, row));
-  const rendered = await renderPhotoDerivative(
-    { uri: mediaUri(item.source.path)!, width: item.sourceWidth, height: item.sourceHeight },
-    role === 'thumb',
-  );
+  const rendered = await renderPhotoDerivative({ uri: mediaUri(input.path)!, width, height }, role === 'thumb');
   const fingerprint = await fingerprintSourceFile(rendered.uri);
   row = reserveAttempt(row, index, role, fingerprint, now, role === 'full' ? rendered : undefined);
   item = bodyOf(row).assets[index]!;

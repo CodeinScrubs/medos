@@ -85,6 +85,7 @@ jest.mock('@/components/ui', () => ({
   Divider: 'Divider',
   EmptyState: 'EmptyState',
   IconButton: 'IconButton',
+  Input: 'Input',
   Row: 'Row',
   SectionHeader: 'SectionHeader',
   Segmented: 'Segmented',
@@ -106,6 +107,7 @@ jest.mock('@/features/attachments/capture', () => ({
   attachPhotos: () => mockPhotoWork(),
   attachLabPhotoPanel: () => mockPhotoWork(),
 }));
+jest.mock('@/components/prompt-modal', () => ({ PromptModal: 'PromptModal' }));
 jest.mock('@/features/attachments/voice-notes', () => ({ useRecordingHandoff: () => ({ ownedId: undefined }) }));
 jest.mock('@/features/attachments/recording-recovery', () => ({ RecordingRecovery: 'RecordingRecovery' }));
 jest.mock('@/features/consults/request-editor', () => ({ ConsultRequestEditor: 'ConsultRequestEditor' }));

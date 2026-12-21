@@ -9,7 +9,17 @@ export const workspaceFormDrafts = sqliteTable(
   {
     ...baseColumns,
     kind: text('kind', {
-      enum: ['idea', 'topic', 'order', 'specialty-profile', 'prescription', 'place', 'extension', 'credential'],
+      enum: [
+        'idea',
+        'topic',
+        'order',
+        'consult',
+        'specialty-profile',
+        'prescription',
+        'place',
+        'extension',
+        'credential',
+      ],
     }).notNull(),
     parentId: text('parent_id'),
     recordId: text('record_id'),

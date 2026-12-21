@@ -7,6 +7,7 @@ import { Button, Input } from '@/components/ui';
 import { restoreDatabase } from '@/db/client';
 import type { ConsultRequestDraft } from '@/db/schema';
 import { importTables } from '@/features/backup/import';
+import { createDoctor } from '@/features/doctors/queries';
 import { createPatient } from '@/features/patients/queries';
 import {
   DatasetBusyError,
@@ -25,7 +26,10 @@ import { RequestDraftEditor } from './request-editor';
 
 let mockScope: { group: SaveGroup; readonly generation: number };
 jest.mock('@/components/autosave-scope', () => ({ useAutosaveScope: () => mockScope }));
+jest.mock('expo-router/react-navigation', () => ({ useNavigation: () => ({ isFocused: () => true }) }));
+jest.mock('@/components/picker-modal', () => ({ PickerModal: 'PickerModal' }));
 jest.mock('@/components/ui', () => ({
+  SelectField: 'SelectField',
   Button: 'Button',
   Card: 'Card',
   Column: 'Column',
@@ -101,9 +105,11 @@ afterEach(async () => {
 
 describe('consult request editor recovery', () => {
   it('flushes both fields before switching tabs and recovers them without publishing', async () => {
+    const doctorId = await createDoctor({ firstName: 'Test', lastName: 'Specialist' });
     await mount();
     const leave = jest.fn<() => void>();
     await act(async () => {
+      tree.root.findByType('PickerModal' as never).props.onSelect({ id: doctorId, label: 'Test Specialist' });
       input('سرویس').props.onChangeText('Service');
       input('سؤال کانسالت').props.onChangeText('Exact question');
       expect(await mockScope.group.perform(leave)).toBe('done');
@@ -113,6 +119,7 @@ describe('consult request editor recovery', () => {
     const saved = (await requestDraftQuery(patientId))[0]!;
     await act(async () => tree.unmount());
     await mount(saved);
+    expect(tree.root.findByType('PickerModal' as never).props.selectedId).toBe(doctorId);
     expect(input('سرویس').props.value).toBe('Service');
     expect(input('سؤال کانسالت').props.value).toBe('Exact question');
   });

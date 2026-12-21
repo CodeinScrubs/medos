@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
@@ -6,12 +7,14 @@ import { useAutosaveScope } from '@/components/autosave-scope';
 import { useDatasetIntent } from '@/components/dataset-intent';
 import { ErrorNotice } from '@/components/error-notice';
 import { alertError } from '@/components/feedback';
-import { Badge, Button, Card, Column, Row, SectionHeader, Text } from '@/components/ui';
+import { Badge, Button, Card, ChipSelect, Column, Row, SectionHeader, Text } from '@/components/ui';
 import type { Consultation } from '@/db/schema';
 import { useLive } from '@/db/use-live';
 import { doctorDisplayName } from '@/features/doctors/logic';
+import { CallRow } from '@/features/patients/patient-header';
 import { withDatasetWrite } from '@/lib/dataset-write';
 import { formatJalaliDateTime } from '@/lib/jalali';
+import { normalizePersian, toPersianDigits } from '@/lib/persian';
 import { useTheme } from '@/theme';
 
 import { cancelConsult, markConsultRequested, patientConsultsQuery } from './queries';
@@ -41,10 +44,20 @@ const URGENCY: Record<Consultation['urgency'], { label: string; tone: 'danger' |
 export function ConsultsSection({ patientId }: { patientId: string }) {
   const router = useRouter();
   const scope = useAutosaveScope()!;
-  const { generation } = useDatasetIntent();
+  const navigation = useNavigation();
+  const { generation, stale } = useDatasetIntent();
   const { spacing } = useTheme();
   const { data, error, retry } = useLive(patientConsultsQuery(patientId), [patientId]);
   const rows = data ?? [];
+  const [filter, setFilter] = useState<string | null>(null);
+  const groups = new Map<string, { label: string; count: number }>();
+  for (const { consult } of rows) {
+    const key = normalizePersian(consult.specialty);
+    const group = groups.get(key) ?? { label: consult.specialty || 'نامشخص', count: 0 };
+    group.count++;
+    groups.set(key, group);
+  }
+  const selected = filter !== null && groups.size > 1 && groups.has(filter) ? filter : null;
   const [composing, setComposing] = useState(false);
 
   // One tap from "ثبت پاسخ", and there is no way back from it: ask first.
@@ -63,7 +76,10 @@ export function ConsultsSection({ patientId }: { patientId: string }) {
   }
 
   function openAnswer(consultId: string) {
-    void scope.perform(() => router.push({ pathname: '/consult-answer', params: { consultId } }));
+    void scope.perform(() => {
+      if (navigation.isFocused() && !stale && !error)
+        router.push({ pathname: '/consult-answer', params: { consultId } });
+    });
   }
 
   return (
@@ -74,7 +90,13 @@ export function ConsultsSection({ patientId }: { patientId: string }) {
         count={data !== undefined && !error ? rows.length : undefined}
         action={
           composing ? null : (
-            <Pressable hitSlop={8} onPress={() => setComposing(true)}>
+            <Pressable
+              hitSlop={8}
+              onPress={() => {
+                setFilter(null);
+                setComposing(true);
+              }}
+            >
               <Text variant="captionStrong" color="primary">
                 + کانسالت
               </Text>
@@ -84,95 +106,148 @@ export function ConsultsSection({ patientId }: { patientId: string }) {
       />
       <Column gap="sm">
         <ConsultRequestEditor patientId={patientId} open={composing} onDone={() => setComposing(false)} />
-        {rows.length === 0 && data !== undefined && !error && !composing ? (
-          <Card tone="alt">
-            <Text variant="caption" color="textFaint">
-              کانسالتی ثبت نشده.
-            </Text>
-          </Card>
+        {groups.size > 1 ? (
+          <ChipSelect
+            value={selected === null ? 'all' : 'service:' + selected}
+            onChange={(v) => setFilter(v && v !== 'all' ? v.slice('service:'.length) : null)}
+            options={[
+              { value: 'all', label: 'همه' },
+              ...Array.from(groups, ([value, g]) => ({
+                value: 'service:' + value,
+                label: g.label + ' (' + toPersianDigits(g.count) + ')',
+              })),
+            ]}
+          />
         ) : null}
-
-        {rows.map(({ consult, doctor }) => (
-          <Card key={consult.id}>
-            <Column gap="sm">
-              <Row justify="space-between" align="flex-start">
-                <Column gap="xxs" style={styles.grow}>
-                  <Text variant="bodyStrong">
-                    {consult.specialty ?? (doctor ? doctorDisplayName(doctor) : 'کانسالت')}
-                  </Text>
-                  <Text variant="caption" color="textMuted">
-                    {consult.reason}
-                  </Text>
-                </Column>
-                <Row gap="xs" align="center">
-                  {consult.urgency !== 'routine' ? (
-                    <Badge label={URGENCY[consult.urgency].label} tone={URGENCY[consult.urgency].tone} />
-                  ) : null}
-                  <Badge label={STATUS[consult.status].label} tone={STATUS[consult.status].tone} />
-                </Row>
-              </Row>
-
-              {consult.response ? (
-                <Column gap="xxs" style={{ marginTop: spacing.xxs }}>
-                  <Text variant="captionStrong">پاسخ</Text>
-                  <Text variant="caption" color="textMuted">
-                    {consult.response}
-                  </Text>
-                  {consult.followUpInstruction ? (
-                    <>
-                      <Text variant="captionStrong">دستور پیگیری</Text>
-                      <Text variant="caption" color="textMuted">
-                        {consult.followUpInstruction}
-                      </Text>
-                    </>
-                  ) : null}
-                  {consult.respondedAt ? (
-                    <Text variant="tiny" color="textFaint">
-                      {formatJalaliDateTime(consult.respondedAt)}
+        {rows
+          .filter(({ consult }) => selected === null || normalizePersian(consult.specialty) === selected)
+          .map(({ consult, doctor }) => (
+            <Card key={consult.id}>
+              <Column gap="sm">
+                <Row justify="space-between" align="flex-start">
+                  <Column gap="xxs" style={styles.grow}>
+                    <Text variant="bodyStrong">
+                      {consult.specialty ?? 'کانسالت'}
+                      {(groups.get(normalizePersian(consult.specialty))?.count ?? 0) > 1
+                        ? ' · ' + toPersianDigits(groups.get(normalizePersian(consult.specialty))!.count) + ' مورد'
+                        : ''}
                     </Text>
-                  ) : null}
-                </Column>
-              ) : null}
+                    <Text variant="caption" color="textMuted">
+                      {consult.reason}
+                    </Text>
+                  </Column>
+                  <Row gap="xs" align="center">
+                    {consult.urgency !== 'routine' ? (
+                      <Badge label={URGENCY[consult.urgency].label} tone={URGENCY[consult.urgency].tone} />
+                    ) : null}
+                    <Badge label={STATUS[consult.status].label} tone={STATUS[consult.status].tone} />
+                  </Row>
+                </Row>
 
-              <Row gap="sm" wrap>
-                {consult.status === 'pending' ? (
+                <Text variant="tiny" color="textFaint">
+                  {consult.requestedAt ? 'درخواست ' : 'ثبت '}
+                  {formatJalaliDateTime(consult.requestedAt ?? consult.createdAt)}
+                </Text>
+                {doctor ? (
+                  doctor.phone || doctor.phoneAlt || doctor.officePhone ? (
+                    <CallRow
+                      phone={(doctor.phone || doctor.phoneAlt || doctor.officePhone)!}
+                      label={doctorDisplayName(doctor)}
+                    />
+                  ) : (
+                    <Pressable
+                      disabled={stale || !!error}
+                      onPress={() =>
+                        void scope.perform(() => {
+                          if (navigation.isFocused())
+                            router.push({ pathname: '/doctor/[id]', params: { id: doctor.id } });
+                        })
+                      }
+                    >
+                      <Text variant="captionStrong" color="primary">
+                        {doctorDisplayName(doctor)} · افزودن شماره
+                      </Text>
+                    </Pressable>
+                  )
+                ) : null}
+                {consult.response ? (
+                  <Column gap="xxs" style={{ marginTop: spacing.xxs }}>
+                    <Text variant="captionStrong">پاسخ</Text>
+                    <Text variant="caption" color="textMuted">
+                      {consult.response}
+                    </Text>
+                    {consult.followUpInstruction ? (
+                      <>
+                        <Text variant="captionStrong">دستور پیگیری</Text>
+                        <Text variant="caption" color="textMuted">
+                          {consult.followUpInstruction}
+                        </Text>
+                      </>
+                    ) : null}
+                    {consult.respondedAt ? (
+                      <Text variant="tiny" color="textFaint">
+                        {formatJalaliDateTime(consult.respondedAt)}
+                      </Text>
+                    ) : null}
+                  </Column>
+                ) : null}
+
+                <Row gap="sm" wrap>
                   <Button
-                    label="درخواست شد"
-                    icon="send-outline"
-                    variant="secondary"
+                    label="ویرایش"
+                    variant="ghost"
                     size="sm"
+                    disabled={stale || !!error}
                     onPress={() =>
-                      void withDatasetWrite(generation, () => markConsultRequested(consult.id)).catch((e) =>
-                        alertError('تغییر ثبت نشد', e),
-                      )
+                      void scope.perform(() => {
+                        if (navigation.isFocused() && !stale && !error)
+                          router.push({ pathname: '/consult-edit', params: { patientId, consultId: consult.id } });
+                      })
                     }
                   />
-                ) : null}
-                {consult.status === 'pending' || consult.status === 'requested' ? (
-                  <>
+                  {consult.status === 'pending' ? (
                     <Button
-                      label={consult.draftResponse || consult.draftInstruction ? 'ادامهٔ پیش‌نویس پاسخ' : 'ثبت پاسخ'}
-                      icon="chatbox-outline"
+                      label="درخواست شد"
+                      icon="send-outline"
                       variant="secondary"
+                      size="sm"
+                      onPress={() =>
+                        void withDatasetWrite(generation, () => markConsultRequested(consult.id)).catch((e) =>
+                          alertError('تغییر ثبت نشد', e),
+                        )
+                      }
+                    />
+                  ) : null}
+                  {consult.status === 'pending' || consult.status === 'requested' ? (
+                    <>
+                      <Button
+                        label={consult.draftResponse || consult.draftInstruction ? 'ادامهٔ پیش‌نویس پاسخ' : 'ثبت پاسخ'}
+                        icon="chatbox-outline"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => openAnswer(consult.id)}
+                      />
+                      <Button
+                        label="لغو"
+                        variant="ghost"
+                        size="sm"
+                        haptic={false}
+                        onPress={() => confirmCancel(consult.id)}
+                      />
+                    </>
+                  ) : null}
+                  {consult.status === 'cancelled' && (consult.draftResponse || consult.draftInstruction) ? (
+                    <Button
+                      label="پیش‌نویس ثبت‌نشده"
+                      variant="ghost"
                       size="sm"
                       onPress={() => openAnswer(consult.id)}
                     />
-                    <Button
-                      label="لغو"
-                      variant="ghost"
-                      size="sm"
-                      haptic={false}
-                      onPress={() => confirmCancel(consult.id)}
-                    />
-                  </>
-                ) : null}
-                {consult.status === 'cancelled' && (consult.draftResponse || consult.draftInstruction) ? (
-                  <Button label="پیش‌نویس ثبت‌نشده" variant="ghost" size="sm" onPress={() => openAnswer(consult.id)} />
-                ) : null}
-              </Row>
-            </Column>
-          </Card>
-        ))}
+                  ) : null}
+                </Row>
+              </Column>
+            </Card>
+          ))}
       </Column>
     </>
   );

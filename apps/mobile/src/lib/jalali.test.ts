@@ -261,6 +261,7 @@ describe('age', () => {
   it('states age the way it is said clinically', () => {
     expect(formatAge('2020-01-15', null, now)).toBe('۴ ساله');
     expect(formatAge('2023-06-01', null, now)).toBe('۱۲ ماهه');
+    expect(formatAge('2024-03-27', null, now)).toBe('۲ ماه و ۵ روز');
     expect(formatAge('2024-04-01', null, now)).toBe('۲ ماهه');
     expect(formatAge('2024-05-01', null, now)).toBe('۳۱ روزه');
   });

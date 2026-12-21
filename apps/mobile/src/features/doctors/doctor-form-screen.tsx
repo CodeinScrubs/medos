@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useNavigation } from 'expo-router/react-navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { AutosaveScope, useAutosaveScope } from '@/components/autosave-scope';
 import { CollapsibleSection } from '@/components/collapsible-section';
 import { ErrorNotice } from '@/components/error-notice';
-import { notify } from '@/components/feedback';
+import { alertError, notify } from '@/components/feedback';
 import { PickerModal } from '@/components/picker-modal';
 import { ScreenOptions } from '@/components/screen-options';
 import { Button, ChipSelect, Column, Input, Screen, SectionHeader, SelectField, Toggle } from '@/components/ui';
@@ -12,10 +13,12 @@ import { useNow } from '@/components/use-now';
 import type { Specialty } from '@/db/schema';
 import { useLive } from '@/db/use-live';
 import { createPlace, placesQuery } from '@/features/places/queries';
+import { pickContactPhone } from '@/platform/contact-picker';
 import { useTheme } from '@/theme';
 
 import type { DoctorFormRow } from './form-draft-queries';
 import { RELATIONSHIP_LABELS, RELATIONSHIP_ORDER } from './labels';
+import { contactPatch } from './logic';
 import { DoctorDraftDiscard, DoctorDraftNotice, ManualDoctorGate, useManualDoctorForm } from './manual-form';
 import { specialtiesQuery } from './queries';
 
@@ -154,6 +157,21 @@ function DoctorForm({
     }, new Date(now));
   }
 
+  const navigation = useNavigation();
+  async function chooseNumber(slot: 'phone' | 'phoneAlt' | 'officePhone') {
+    if (locked || !navigation.isFocused()) return;
+    try {
+      const picked = await editing.inline(pickContactPhone);
+      if (!picked || !navigation.isFocused()) return;
+      editing.change((fields) => {
+        const patch = contactPatch(fields, picked, slot);
+        if (!patch) notify('شماره تکراری است یا باید دستی وارد شود');
+        return patch ?? {};
+      });
+    } catch (e) {
+      if (navigation.isFocused()) alertError('انتخاب مخاطب ممکن نشد', e);
+    }
+  }
   function finish() {
     if (editing.completed) editing.close();
     else void save();
@@ -178,6 +196,16 @@ function DoctorForm({
       <Column collapsable={false} gap="md" style={{ paddingTop: spacing.md }}>
         {readNotice}
         <DoctorDraftNotice editing={editing} recovered={!!seed.draft} />
+        {!phone.trim() ? (
+          <Button
+            label="انتخاب از مخاطبان گوشی"
+            size="sm"
+            icon="people-outline"
+            disabled={locked}
+            variant="secondary"
+            onPress={() => void chooseNumber('phone')}
+          />
+        ) : null}
         <Input editable={!locked} label="عنوان" value={title} onChangeText={setTitle} placeholder="دکتر" />
         <Input editable={!locked} label="نام" required value={firstName} onChangeText={setFirstName} />
         <Input editable={!locked} label="نام خانوادگی" required value={lastName} onChangeText={setLastName} />
@@ -230,7 +258,20 @@ function DoctorForm({
           placeholder="استادیار"
         />
 
-        <SectionHeader title="تماس" />
+        <SectionHeader
+          title="تماس"
+          action={
+            phone.trim() && !phoneAlt.trim() ? (
+              <Button
+                label="شماره دوم از مخاطبان"
+                variant="ghost"
+                size="sm"
+                disabled={locked}
+                onPress={() => void chooseNumber('phoneAlt')}
+              />
+            ) : null
+          }
+        />
         <Input
           editable={!locked}
           label="موبایل"
@@ -297,6 +338,15 @@ function DoctorForm({
               numericFold
               ltr
             />
+            {!officePhone.trim() ? (
+              <Button
+                label="تلفن مطب از مخاطبان"
+                size="sm"
+                variant="ghost"
+                disabled={locked}
+                onPress={() => void chooseNumber('officePhone')}
+              />
+            ) : null}
             <Toggle
               disabled={locked}
               label="ارجاع می‌پذیرد"
