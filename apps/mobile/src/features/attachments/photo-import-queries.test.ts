@@ -326,7 +326,9 @@ it('generates each thumbnail from its verified working JPEG, without decoding th
 });
 
 it('uses the bounded native decode for a large sheet and verifies the working file before its thumbnail', async () => {
-  const render = jest.fn(async () => ({ uri: 'file:///cache/working.jpg', width: 2400, height: 1800 }));
+  const render = jest
+    .fn<NonNullable<ReturnType<typeof mediaBridge.nativeMedia>>['resize']>()
+    .mockResolvedValue({ uri: 'file:///cache/working.jpg', width: 2400, height: 1800 });
   photoFiles.set('file:///cache/working.jpg', new Uint8Array([9, 8, 7]));
   const spy = jest.spyOn(mediaBridge, 'nativeMedia').mockReturnValue({ fingerprint: async () => null, resize: render });
   try {
@@ -341,12 +343,10 @@ it('uses the bounded native decode for a large sheet and verifies the working fi
   }
 });
 it('refuses an inconsistent native fingerprint and leaves the batch recoverable', async () => {
-  const spy = jest
-    .spyOn(mediaBridge, 'nativeMedia')
-    .mockReturnValue({
-      fingerprint: async () => ({ checksum: 'a'.repeat(64), sizeBytes: 4 }),
-      resize: async () => null,
-    });
+  const spy = jest.spyOn(mediaBridge, 'nativeMedia').mockReturnValue({
+    fingerprint: async () => ({ checksum: 'a'.repeat(64), sizeBytes: 4 }),
+    resize: async () => null,
+  });
   try {
     await expect(persist(true)).rejects.toThrow();
     expect(job().state).toBe('copying');
